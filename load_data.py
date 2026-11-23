@@ -83,7 +83,8 @@ def network_2030(D):
 
 
 def winter_scenario(D, percentile="p90", months=(12, 1, 2)):
-    """Demand_2030 with winter hours stretched so each zone's winter peak equals the Gold Book percentile peak
+    """(Superseded by scenario_set for the S1-S4 design; kept for percentile sensitivity runs.)
+    Demand_2030 with winter hours stretched so each zone's winter peak equals the Gold Book percentile peak
     (DemData Targets2030_weather). Hours at or below the zone's winter median are unchanged; above it the
     excess over the median is scaled linearly. percentile in {"p10", "p50", "p90", "p99"}."""
     dem = D["DemData"]["Demand_2030"].copy()
@@ -102,9 +103,10 @@ def winter_scenario(D, percentile="p90", months=(12, 1, 2)):
 
 
 def scenario_set(D):
-    """[(scenario id, probability, demand DataFrame)] from DemData WinterScenarios."""
-    sc = D["DemData"]["WinterScenarios"].drop_duplicates("scenario")
-    return [(r.scenario, float(r.probability), winter_scenario(D, r.percentile)) for r in sc.itertuples()]
+    """[(scenario id, probability, hourly demand DataFrame)] for the winter scenarios S1-S4 (DemData WinterScenarios).
+    S1 is Demand_2030; S2-S4 are the sheets Demand_2030_S2..S4 (same 8760-hour layout)."""
+    sc = D["DemData"]["WinterScenarios"]
+    return [(r.scenario, float(r.probability), D["DemData"][r.sheet]) for r in sc.itertuples()]
 
 
 def re_output(D, capacity_mw):

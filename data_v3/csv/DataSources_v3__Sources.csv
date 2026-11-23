@@ -9,7 +9,6 @@ GenData,GenData,nuclear units,2026 Gold Book Table III-2a (capability); cost fro
 GenData,Retiring,retire_by_2029,2026 Gold Book Tables IV-4/IV-5/IV-6; NYISO STRP report 2026-04-15,verified,name match on GenData index
 GenData,Retiring,at_risk_by_2030,2026 Gold Book Table IV-6; NRC licence dates; age rule; STRP retained list,assumption,"scenario lever, not a confirmed retirement"
 GenData,NewGen,new generators by 2029,2026 Gold Book Table IV-1a; NYISO STRP report 2026-04-15; developer updates Nov 2026,verified,only firm projects; land-based wind/solar additions are zonal aggregates in REData
-GenData,TempFOR,forced outage rate vs temperature,NYgrid-python (github.com/boyuan276/NYgrid-python) data/thermal/gen_temp_FOR.csv,public data,use to build cold-weather availability scenarios
 NetData,Lines,zonal interface limits,NYSRC IRM 2026-27 Table A.12 + IRM 2027-28 PBC topology update (2026-06-03); gaps from NYgrid if_lims_prop.csv,verified / public data,column limit_*_source gives the source per value
 NetData,Lines,x_pu,NYgrid-python (github.com/boyuan276/NYgrid-python) data/grid/branch_prop.csv (57-bus reduced NPCC network),derived,parallel equivalent of inter-zone branches; not an official NYISO value
 NetData,InterfaceGroups,multi-line interface limits,NYSRC IRM 2026-27 Appendices Table A.12,verified,coefficients on line flows (from->to positive)
@@ -34,7 +33,8 @@ ESSData,ESS_cost_LiB_ATB,"Li-ion CAPEX, FOM, efficiency by duration (2-10 h), 20
 ESSData,ESS_cost_model,"annualised c^P, c^E","computed from ESS_cost_LiB_ATB; lifetime NREL 2025 Update; r, ITC assumptions",derived,Excel formulas
 DemData,LargeLoad,zonal large-load forecast 2030 (+ flexible MW),2026 Gold Book Table I-14,verified,"part of the baseline, not additional"
 DemData,LargeLoadQueue,load interconnection requests,2026 Gold Book Table IV-7,verified,for a high-load scenario; flag shows which are in the forecast
-DemData,WinterScenarios,winter peak by weather percentile,"2026 Gold Book Tables I-3b, I-7c/d/f",verified peaks / assumed probabilities,4 scenarios for the stochastic model
+DemData,WinterScenarios,2 x 2 winter scenarios (intensity x duration),"2026 Gold Book Tables I-3b, I-7f (targets); NYISO actual load (shapes)",verified targets and shapes / assumed probabilities and method,S1-S4; hourly years in Demand_2030 and Demand_2030_S2..S4
+DemData,EventShapes / EventsObserved,cold-event envelopes and observed daily load,"NYISO Integrated Real-Time Actual Load, Dec 2022 and Jan-Feb 2026",verified,Elliott envelope lightly smoothed (Christmas)
 DemData,Targets2030_weather,"energy p10/p90, winter peak p10/p50/p90/p99","2026 Gold Book Tables I-6a/b, I-7c/d/f",verified,
 DemData,SCR,special case resources by zone,2026 Gold Book Table I-17,verified,"emergency demand response, winter 500.7 MW"
 GenData,FuelAvailability,winter fuel availability tiers (zones F-K),NYSRC ICS Jan 2026; NYISO final recommendations Jul 2026,verified,MW cap on gas/oil output vs NYCA load level
