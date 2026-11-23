@@ -6,7 +6,7 @@ Everything `scripts/` reads lives here, so `data_v3/` can be rebuilt and checked
 ```
 data_raw/
 ├── SOURCES.md          source register (start here)
-├── nyiso/              NYISO documents (2026 Gold Book PDF, ...)
+├── nyiso/              NYISO documents (2026 Gold Book PDF, ...) and load/ (actual hourly load, monthly zips)
 ├── nrel/               NREL 2025 ATB workbook and battery cost report
 ├── nysrc/              NYSRC / ICS documents            (create when downloading D04, D05)
 ├── epa/                EPA documents                    (create when downloading D06)

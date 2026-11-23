@@ -66,7 +66,12 @@ BTM_ESS_2030 = dict(zip(ZONES, [21, 16, 90, 2, 116, 99, 136, 49, 88, 533, 78])) 
 assert sum(BTM_ESS_2030.values()) == 1228
 # --- winter weather scenarios for the stochastic model: Gold Book percentiles, probabilities by quantile bins  [V peaks, A probabilities]
 #     bin edges 0-0.25-0.75-0.95-1.0 -> representatives p10, p50, p90, p99
-SCEN_DEF = [("w1_mild", "p10", 0.25), ("w2_typical", "p50", 0.50), ("w3_severe", "p90", 0.20), ("w4_extreme", "p99", 0.05)]
+# --- winter scenarios: 2 x 2 of intensity (2030 winter peak) and duration (cold-spell shape)  [targets V, probabilities A]
+#     id, label, intensity, duration, shape, target NYCA peak (MW), probability
+SCEN_DEF = [("S1", "typical winter", "low", "short", None, None, 0.55),
+            ("S2", "short severe cold snap", "high", "short", "elliott", "p99", 0.15),
+            ("S3", "prolonged moderate cold", "low", "long", "fern", "p50", 0.20),
+            ("S4", "prolonged severe cold", "high", "long", "fern", "p99", 0.10)]
 # --- fuel CO2 factors, t CO2 / MMBtu. EPA GHG Emission Factors Hub 2025 (= 40 CFR 98 Table C-1)  [V]
 CO2_EF = {"NG": 0.05306, "FO2": 0.07396, "KER": 0.07520, "FO6": 0.07510, "MTE": 0.0, "REF": 0.0, "WD": 0.0, "UR": 0.0}
 # --- default heat rate (MMBtu/MWh), variable O&M ($/MWh), min-load ratio, ramp (fraction of Pmax per hour)  [A]
@@ -442,18 +447,103 @@ dem_cur, dem_30 = hourly(dem, dem.index), hourly(dem30, ts30)
 llsheet = LARGE_LOAD.copy(); llsheet["source"] = "2026 Gold Book Table I-14 (already included in the baseline forecast)"
 llq = pd.read_csv(os.path.join(GB26_DIR, "gb26_iv7.csv")); llq["source"] = "2026 Gold Book Table IV-7 (queue, 2026-03-15)"
 assert abs(llq.summer_mw.sum() - 12330.1) < 0.05
-wsc = []
-for sid, pct, prob in SCEN_DEF:
-    for z in ZONES:
-        w = WEATHER.set_index("zone").loc[z]
-        wsc.append(dict(scenario=sid, percentile=pct, probability=prob, zone=z, winter_cp_mw=w[f"winter_cp_mw_{pct}"],
-                        scale_vs_baseline=round(w[f"winter_cp_mw_{pct}"] / w["winter_cp_mw_p50"], 4)))
+# ---- observed cold events: NYISO Integrated Real-Time Actual Load (data_raw/nyiso/load/*.zip)  [V]
+import zipfile, io
+LOAD_DIR = os.path.join(args.src, "..", "nyiso", "load")
+PAL = {"WEST": "A", "GENESE": "B", "CENTRL": "C", "NORTH": "D", "MHK VL": "E", "CAPITL": "F", "HUD VL": "G",
+       "MILLWD": "H", "DUNWOD": "I", "N.Y.C.": "J", "LONGIL": "K"}
+_pal = []
+for fn in sorted(os.listdir(LOAD_DIR)):
+    if fn.endswith(".zip"):
+        with zipfile.ZipFile(os.path.join(LOAD_DIR, fn)) as zf:
+            for m in zf.namelist():
+                _pal.append(pd.read_csv(io.BytesIO(zf.read(m))))
+_pal = pd.concat(_pal)
+_pal["ts"] = pd.to_datetime(_pal["Time Stamp"], format="%m/%d/%Y %H:%M:%S"); _pal["zone"] = _pal.Name.map(PAL)
+assert _pal.zone.notna().all()
+obs = _pal.pivot_table(index="ts", columns="zone", values="Integrated Load", aggfunc="mean")[ZONES]
+obs_day = obs.sum(axis=1).resample("D").agg(["max", "mean"]).dropna()
+EVENTS = {"elliott": dict(base=("2022-12-01", "2022-12-20"), show=("2022-12-21", "2022-12-31"), core=("2022-12-24", "2022-12-27")),
+          "fern": dict(base=("2026-01-01", "2026-01-20"), show=("2026-01-21", "2026-02-28"), core=("2026-01-23", "2026-02-11"))}
+ev_rows = []
+for k, e in EVENTS.items():
+    b = obs_day.loc[e["base"][0]:e["base"][1]]
+    for d, r in obs_day.loc[e["show"][0]:e["show"][1]].iterrows():
+        ev_rows.append(dict(event=k, date=d.date(), nyca_daily_peak_mw=round(r["max"]), nyca_daily_avg_mw=round(r["mean"]),
+                            peak_ratio_vs_base=round(r["max"] / b["max"].mean(), 3), avg_ratio_vs_base=round(r["mean"] / b["mean"].mean(), 3),
+                            in_core_event=int(e["core"][0] <= str(d.date()) <= e["core"][1])))
+events_obs = pd.DataFrame(ev_rows)
+events_obs["source"] = "NYISO Integrated Real-Time Actual Load (P-58B), Dec 2022 and Jan-Feb 2026; baseline = first 20 days of the month"
+# daily envelopes m(d) in [0,1]: excess of the daily average over the pre-event baseline, normalised to the peak day
+def _env(k, start, end, smooth=False, fill=()):
+    b = obs_day.loc[EVENTS[k]["base"][0]:EVENTS[k]["base"][1], "mean"].mean()
+    x = (obs_day.loc[start:end, "mean"] / b - 1).clip(lower=0)
+    for d in fill:
+        x.loc[d] = np.nan
+    x = x.interpolate()
+    if smooth:
+        x = x.rolling(3, center=True, min_periods=1).mean()
+    return (x / x.max()).round(3)
+_el_obs = _env("elliott", "2022-12-23", "2022-12-28", fill=["2022-12-25"])
+EL = [0.30, 1.00, 0.75, 0.60, 0.55, 0.12]   # [A] Elliott 12/23-12/28 with Christmas filled and the 12/26-27 dip smoothed
+assert max(abs(a - b) for a, b in zip(EL, _el_obs.values)) < 0.1
+_fe_obs = _env("fern", "2026-01-20", "2026-02-14", smooth=True).loc["2026-01-23":"2026-02-13"]
+FE = _fe_obs.tolist()                        # Fern 1/23-2/13, 3-day centred average
+shapes = pd.concat([pd.DataFrame(dict(shape="elliott", day=range(len(EL)), source_date=_el_obs.index.date, m_observed=_el_obs.values, m_used=EL)),
+                    pd.DataFrame(dict(shape="fern", day=range(len(FE)), source_date=_fe_obs.index.date, m_observed=_fe_obs.values, m_used=FE))])
+shapes["note"] = np.where(shapes["shape"] == "elliott", "observed excess with 12/25 interpolated; m_used smooths the 12/26-27 dip",
+                          "observed excess, 3-day centred average")
+# ---- build the scenario years: inside the event window, D = max(D0, T * (1 + a * m(t)))
+#      D0 = Demand_2030; T = typical Jan-Feb profile (median by zone, hour, weekday/weekend); m(t) hourly envelope;
+#      a chosen so the NYCA peak in the window equals the Gold Book target. Event peak day aligned to the 2030 baseline peak day.
+D0 = dem30.copy(); D0.index = ts30
+_nw = D0.sum(axis=1); _nw = _nw[_nw.index.month <= 2]
+PEAK_DAY = pd.Timestamp(_nw.idxmax().date())                     # winter (Jan-Feb) peak day of the baseline
+assert PEAK_DAY.month <= 2
+_jf = D0[D0.index.month <= 2]
+_T = _jf.groupby([_jf.index.hour, _jf.index.dayofweek >= 5]).median()
+Ttyp = pd.DataFrame([_T.loc[(h, w)].values for h, w in zip(D0.index.hour, D0.index.dayofweek >= 5)], index=D0.index, columns=ZONES)
+def _hourly_env(daily):
+    days = pd.date_range(PEAK_DAY - pd.Timedelta(days=int(np.argmax(daily))), periods=len(daily))
+    s_ = pd.Series(daily, index=days + pd.Timedelta(hours=12))
+    s_ = pd.concat([pd.Series([0.0], index=[days[0] - pd.Timedelta(hours=12)]), s_, pd.Series([0.0], index=[days[-1] + pd.Timedelta(hours=36)])])
+    return s_.reindex(s_.index.union(D0.index)).interpolate("time").reindex(D0.index).fillna(0.0)
+def _scen(m, target):
+    act = (m > 0).values; lo, hi = 0.0, 1.0
+    for _ in range(60):
+        a = (lo + hi) / 2; D = D0.copy()
+        F = Ttyp.loc[act].mul(1 + a * m[act], axis=0)                 # event floor; calibrate its NYCA peak to the target
+        D.loc[act] = np.maximum(D0.loc[act], F)
+        lo, hi = (a, hi) if F.sum(axis=1).max() < target else (lo, a)
+    return D, a, m[act].index[0], m[act].index[-1]
+_typ_day = Ttyp.sum(axis=1).resample("D").mean()
+scen_dem, wsc = {}, []
+for sid, label, inten, dur, shp, pct, prob in SCEN_DEF:
+    if shp is None:
+        D, a, w0, w1, tgt = D0.copy(), 0.0, None, None, None
+    else:
+        tgt = float(WEATHER[f"winter_cp_mw_{pct}"].sum())
+        D, a, w0, w1 = _scen(_hourly_env(EL if shp == "elliott" else FE), tgt)
+    n = D.sum(axis=1); dd = n.resample("D").mean()
+    hot = (dd / _typ_day >= 1.05) & (dd.index.month <= 2); run = (hot != hot.shift()).cumsum()
+    scen_dem[sid] = D
+    wsc.append(dict(scenario=sid, label=label, intensity=inten, duration=dur, probability=prob, shape=shp or "none (baseline)",
+                    target_peak=pct or "p50 (baseline)", target_nyca_peak_mw=tgt or float(WEATHER.winter_cp_mw_p50.sum()),
+                    amplitude_a=round(a, 3), window_start=w0, window_end=w1,
+                    nyca_winter_peak_mw=round(n[n.index.month <= 2].max()), winter_peak_hour=n[n.index.month <= 2].idxmax(),
+                    excess_energy_vs_S1_gwh=round((n - D0.sum(axis=1)).sum() / 1e3),
+                    longest_run_days_daily_avg_ge_105pct_typical=int(hot.groupby(run).sum().max()),
+                    sheet="Demand_2030" if sid == "S1" else f"Demand_2030_{sid}"))
 wscen = pd.DataFrame(wsc)
+assert abs(wscen.probability.sum() - 1) < 1e-9
+# the zone-by-zone max(D0, F) can lift the NYCA peak slightly above the target (non-coincident zone peaks); allow 1%
+assert ((wscen.nyca_winter_peak_mw / wscen.target_nyca_peak_mw - 1).abs() <= 0.01).all(), wscen[["scenario", "nyca_winter_peak_mw", "target_nyca_peak_mw"]]
 scr = pd.DataFrame({"zone": ZONES, "scr_summer_mw": [149.8, 28.3, 70.4, 15.7, 25.4, 87.8, 34.7, 10.8, 28.4, 453.0, 22.9],
                     "scr_winter_mw": [62.7, 23.3, 55.1, 20.4, 17.2, 56.6, 12.8, 6.0, 11.6, 228.0, 6.8]})
 assert abs(scr.scr_winter_mw.sum() - 500.7) < 0.3 and abs(scr.scr_summer_mw.sum() - 927.3) < 0.3   # GB total 500.7 / 927.3 (rounding)
 scr["source"] = "2026 Gold Book Table I-17 (projected enrollment, held constant through 2035-36)"
-wscen["source"] = "peaks: 2026 Gold Book Tables I-3b, I-7c, I-7d, I-7f; probabilities: assumed quantile bins 0-.25-.75-.95-1"
+wscen["source"] = ("targets: 2026 Gold Book Tables I-3b (p50), I-7f (p99); shapes: NYISO actual load, Winter Storm Elliott (Dec 2022) and "
+                   "Fern cold stretch (Jan-Feb 2026); probabilities: assumption")
 
 # ------------------------------------------------------------------ REData
 fm = pd.read_csv(os.path.join(NGP, "from_nyiso", f"fuelmixHourly_{BASE_YEAR}.csv"))
@@ -706,7 +796,6 @@ src("GenData", "GenData", "nuclear units", "2026 Gold Book Table III-2a (capabil
 src("GenData", "Retiring", "retire_by_2029", "2026 Gold Book Tables IV-4/IV-5/IV-6; NYISO STRP report 2026-04-15", "verified", "name match on GenData index")
 src("GenData", "Retiring", "at_risk_by_2030", "2026 Gold Book Table IV-6; NRC licence dates; age rule; STRP retained list", "assumption", "scenario lever, not a confirmed retirement")
 src("GenData", "NewGen", "new generators by 2029", "2026 Gold Book Table IV-1a; NYISO STRP report 2026-04-15; developer updates Nov 2026", "verified", "only firm projects; land-based wind/solar additions are zonal aggregates in REData")
-src("GenData", "TempFOR", "forced outage rate vs temperature", f"{R1} data/thermal/gen_temp_FOR.csv", "public data", "use to build cold-weather availability scenarios")
 src("NetData", "Lines", "zonal interface limits", "NYSRC IRM 2026-27 Table A.12 + IRM 2027-28 PBC topology update (2026-06-03); gaps from NYgrid if_lims_prop.csv", "verified / public data", "column limit_*_source gives the source per value")
 src("NetData", "Lines", "x_pu", f"{R1} data/grid/branch_prop.csv (57-bus reduced NPCC network)", "derived", "parallel equivalent of inter-zone branches; not an official NYISO value")
 src("NetData", "InterfaceGroups", "multi-line interface limits", "NYSRC IRM 2026-27 Appendices Table A.12", "verified", "coefficients on line flows (from->to positive)")
@@ -731,7 +820,8 @@ src("ESSData", "ESS_cost_LiB_ATB", "Li-ion CAPEX, FOM, efficiency by duration (2
 src("ESSData", "ESS_cost_model", "annualised c^P, c^E", "computed from ESS_cost_LiB_ATB; lifetime NREL 2025 Update; r, ITC assumptions", "derived", "Excel formulas")
 src("DemData", "LargeLoad", "zonal large-load forecast 2030 (+ flexible MW)", "2026 Gold Book Table I-14", "verified", "part of the baseline, not additional")
 src("DemData", "LargeLoadQueue", "load interconnection requests", "2026 Gold Book Table IV-7", "verified", "for a high-load scenario; flag shows which are in the forecast")
-src("DemData", "WinterScenarios", "winter peak by weather percentile", "2026 Gold Book Tables I-3b, I-7c/d/f", "verified peaks / assumed probabilities", "4 scenarios for the stochastic model")
+src("DemData", "WinterScenarios", "2 x 2 winter scenarios (intensity x duration)", "2026 Gold Book Tables I-3b, I-7f (targets); NYISO actual load (shapes)", "verified targets and shapes / assumed probabilities and method", "S1-S4; hourly years in Demand_2030 and Demand_2030_S2..S4")
+src("DemData", "EventShapes / EventsObserved", "cold-event envelopes and observed daily load", "NYISO Integrated Real-Time Actual Load, Dec 2022 and Jan-Feb 2026", "verified", "Elliott envelope lightly smoothed (Christmas)")
 src("DemData", "Targets2030_weather", "energy p10/p90, winter peak p10/p50/p90/p99", "2026 Gold Book Tables I-6a/b, I-7c/d/f", "verified", "")
 src("DemData", "SCR", "special case resources by zone", "2026 Gold Book Table I-17", "verified", "emergency demand response, winter 500.7 MW")
 src("GenData", "FuelAvailability", "winter fuel availability tiers (zones F-K)", "NYSRC ICS Jan 2026; NYISO final recommendations Jul 2026", "verified", "MW cap on gas/oil output vs NYCA load level")
@@ -771,11 +861,11 @@ CHECK = pd.DataFrame([
  ("P^0_z, E^0_z", "existing storage", "1st/2nd", "ESSData ESS_existing / ESS_existing_zone", "ok", "energy uses assumed 4 h / 10 h"),
  ("P^tgt, zonal targets", "installation goals", "1st", "Goals category storage_goal", "ok", "statewide 3/6 GW, NYC 500 MW (2025) / 2 GW (proposed), LI 750 MW"),
  ("D_{z,t}", "hourly zonal demand 2030", "2nd", "DemData Demand_2030", "ok / shape gap", "2021 hourly shape; no extreme cold-snap shape (Jan 2026) because hourly data could not be downloaded"),
- ("D^omega", "demand by weather scenario", "2nd", "DemData WinterScenarios (+ load_data.winter_scenario)", "ok", "probabilities assumed"),
+ ("D^omega", "demand by winter scenario (8760 h)", "2nd", "DemData WinterScenarios, Demand_2030, Demand_2030_S2..S4", "ok", "shapes from Elliott and Fern; probabilities assumed"),
  ("L_{z,t}", "large loads", "2nd", "DemData LargeLoad, LargeLoadQueue", "ok", "already inside D; use the queue only for a high-load case; flexible MW = curtailable"),
  ("Pbar_g, RU/RD, c_g", "thermal capability, ramps, cost", "2nd", "GenData GenData / Retiring / NewGen", "ok / ramps assumed", "ramps are unit-type defaults"),
- ("alpha^omega_{g,t}", "cold-weather availability of thermal units", "2nd", "GenData TempFOR (outage rate vs temperature)", "partial",
-  "needs an hourly zonal temperature series per scenario (NOAA) and a cold-weather derate; not in the set yet"),
+ ("alpha^omega_{g,t}", "cold-weather availability of thermal units", "2nd", "-", "not modelled",
+  "temperature is not used (decision 2026-11-23); supply-side stress enters through FuelAvailability, which depends on NYCA load"),
  ("Gamma^omega_d", "gas available for generation", "2nd", "GenData FuelAvailability, FirmFuel", "ok (MW form)",
   "use as a MW cap on gas output of F-K units by NYCA load tier, instead of a daily MMBtu budget"),
  ("O^omega_g", "oil inventory of dual-fuel units", "2nd", "GenData FuelAvailability (available oil MW)", "proxy", "no unit-level inventories in public data"),
@@ -787,7 +877,7 @@ CHECK = pd.DataFrame([
  ("sigma^0, tau^R", "initial SOC, reserve duration", "2nd", "-", "assumed", "set in the model (e.g. 0.5 and 1 h)"),
  ("R^req_{a,t}", "operating reserves", "2nd", "Goals category reserve", "ok", "NYCA, EAST, SENY, NYC, LI"),
  ("c^LS, c^RS", "VOLL, reserve shortage penalty", "2nd", "Goals economics", "assumed", ""),
- ("pi_omega", "scenario probabilities", "scenario", "DemData WinterScenarios", "assumed", "quantile bins 0.25/0.50/0.20/0.05"),
+ ("pi_omega", "scenario probabilities", "scenario", "DemData WinterScenarios", "assumed", "0.55 / 0.15 / 0.20 / 0.10 for S1-S4"),
  ("kappa", "weight from simulated period to a year", "obj", "-", "assumed", "number of representative weeks per year"),
  ("SCR", "emergency demand response", "2nd (optional)", "DemData SCR", "ok", "winter 500.7 MW, 228 MW in J"),
  ("CO2 cap", "carbon limit (optional)", "2nd", "Goals category carbon", "assumed", "derived, not a legal cap"),
@@ -809,11 +899,12 @@ BOOKS = {
       "AlreadyRetired: Table III-2a units with zero summer and winter capability (left out of GenData).",
       "FuelAvailability: in zones F-K, gas output <= available_gas_mw and gas+oil output <= total_available_fuel_mw, tier chosen by NYCA load.",
       "NonMarket: Table III-2b load-modifier generators; their output is already netted from load, so they are not dispatched.",
-      "FuelPrice: reference winter fuel prices used in cost_c1. TempFOR: forced outage rate (%) by ambient temperature (deg C).",
+      "FuelPrice: reference winter fuel prices used in cost_c1.",
+      "v3 (2026-11-23): TempFOR removed (temperature is not modelled; cold-weather stress is represented through demand and FuelAvailability).",
       "Hydro, wind and solar are in REData. Pumped storage and batteries are in ESSData (ESS_existing).",
       "Units: MW, $/MWh, MMBtu/MWh, t CO2/MWh. See DataSources.xlsx for sources."]),
   "GenData": gen, "Retiring": ret, "NewGen": newgen, "AlreadyRetired": already, "FuelPrice": fuelp, "FuelAvailability": fuel_tiers,
-  "FirmFuel": firm_fuel, "TempFOR": tfor, "NonMarket": nonmarket},
+  "FirmFuel": firm_fuel, "NonMarket": nonmarket},
  "NetData": {
   "README": readme("NetData - zonal transmission network (zones A-K)", [
       "v2 (2026-11-17): Dysinger East 1,900; Moses South 3,000; West Central reverse 2,125 (summer) / 2,750 (winter) - IRM 2027-28 PBC.",
@@ -829,15 +920,22 @@ BOOKS = {
   "README": readme("DemData - hourly zonal demand (MW)", [
       f"Demand_current: actual {BASE_YEAR} NYISO hourly load by zone, 8760 rows. Net of behind-the-meter solar.",
       "v3 (2026-11-17): Targets2030 -> 2026 Gold Book (NYCA 160,160 GWh; 32,250 MW summer; 26,310 MW winter).",
-      "    New sheets: Targets2030_weather (p10/p90/p99), WinterScenarios (4 scenarios with assumed probabilities), LargeLoadQueue, SCR.",
-      "    load_data.winter_scenario(D, 'p99') returns Demand_2030 with winter peaks stretched to that percentile.",
+      "    New sheets: Targets2030_weather (p10/p90/p99), LargeLoadQueue, SCR.",
+      "v3 (2026-11-23): WinterScenarios redefined as a 2 x 2 of intensity x duration (S1-S4, see that sheet).",
+      "    S1 = Demand_2030 (baseline). S2: Elliott-type 6-day snap at the p99 peak. S3: Fern-type 22-day cold stretch at the p50 peak.",
+      "    S4: Fern-type duration at the p99 peak (synthetic: no observed NY event combines both).",
+      "    Event window: D = max(D0, T x (1 + a x m(t))). T = typical Jan-Feb profile, m(t) = hourly envelope (EventShapes),",
+      "    a solved so the NYCA peak equals the target. Event peak day aligned with the baseline peak day.",
+      "    EventsObserved: daily NYCA load during the two events, from NYISO actual load (data_raw/nyiso/load).",
+      "    load_data.scenario_set(D) returns [(id, probability, hourly demand)].",
       "    Demand_current is still 2021 (newest hourly zonal load reachable here). 2025 hourly load exists on EIA; see DataSources UpdateReview.",
       "Demand_2030: Demand_current rescaled per zone to the 2030 winter peak, summer peak and annual energy in Targets2030.",
       "             timestamp is relabelled to 2030; hour order (and so weather) is the base year's.",
       "Scaling: factors used and a check of what the scaled series achieves.",
       "Method: d' = k * d * (1 + g * u^3), u = (d - seasonal median) / (load at NYCA coincident peak hour - seasonal median).",
       "        k matches annual energy; g_winter (Nov-Mar) and g_summer (May-Sep) match the coincident peaks; other months use k only."]),
-  "Demand_current": dem_cur, "Demand_2030": dem_30, "Targets2030": T2030, "Targets2030_weather": WEATHER, "WinterScenarios": wscen,
+  "Demand_current": dem_cur, "Demand_2030": dem_30, **{f"Demand_2030_{k}": hourly(v.reset_index(drop=True), ts30) for k, v in scen_dem.items() if k != "S1"},
+  "Targets2030": T2030, "Targets2030_weather": WEATHER, "WinterScenarios": wscen, "EventShapes": shapes, "EventsObserved": events_obs,
   "Scaling": scal, "LargeLoad": llsheet, "LargeLoadQueue": llq, "SCR": scr},
  "REData": {
   "README": readme("REData - hourly zonal renewable output (MW), front-of-meter", [

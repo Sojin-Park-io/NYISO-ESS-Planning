@@ -6,10 +6,10 @@ Xbar^P_z,max ESS power buildable in zone z (siting limit),1st,ESSData ESS_planne
 "P^0_z, E^0_z",existing storage,1st/2nd,ESSData ESS_existing / ESS_existing_zone,ok,energy uses assumed 4 h / 10 h
 "P^tgt, zonal targets",installation goals,1st,Goals category storage_goal,ok,"statewide 3/6 GW, NYC 500 MW (2025) / 2 GW (proposed), LI 750 MW"
 "D_{z,t}",hourly zonal demand 2030,2nd,DemData Demand_2030,ok / shape gap,2021 hourly shape; no extreme cold-snap shape (Jan 2026) because hourly data could not be downloaded
-D^omega,demand by weather scenario,2nd,DemData WinterScenarios (+ load_data.winter_scenario),ok,probabilities assumed
+D^omega,demand by winter scenario (8760 h),2nd,"DemData WinterScenarios, Demand_2030, Demand_2030_S2..S4",ok,shapes from Elliott and Fern; probabilities assumed
 "L_{z,t}",large loads,2nd,"DemData LargeLoad, LargeLoadQueue",ok,already inside D; use the queue only for a high-load case; flexible MW = curtailable
 "Pbar_g, RU/RD, c_g","thermal capability, ramps, cost",2nd,GenData GenData / Retiring / NewGen,ok / ramps assumed,ramps are unit-type defaults
-"alpha^omega_{g,t}",cold-weather availability of thermal units,2nd,GenData TempFOR (outage rate vs temperature),partial,needs an hourly zonal temperature series per scenario (NOAA) and a cold-weather derate; not in the set yet
+"alpha^omega_{g,t}",cold-weather availability of thermal units,2nd,-,not modelled,"temperature is not used (decision 2026-11-23); supply-side stress enters through FuelAvailability, which depends on NYCA load"
 Gamma^omega_d,gas available for generation,2nd,"GenData FuelAvailability, FirmFuel",ok (MW form),"use as a MW cap on gas output of F-K units by NYCA load tier, instead of a daily MMBtu budget"
 O^omega_g,oil inventory of dual-fuel units,2nd,GenData FuelAvailability (available oil MW),proxy,no unit-level inventories in public data
 "h_g, c^oil_g",heat rates and oil cost,2nd,"GenData heat_rate_*, cost_c1_secondary",ok,
@@ -20,7 +20,7 @@ Mbar_x,imports,2nd,NetData ExternalTies,off by choice,no-import assumption
 "sigma^0, tau^R","initial SOC, reserve duration",2nd,-,assumed,set in the model (e.g. 0.5 and 1 h)
 "R^req_{a,t}",operating reserves,2nd,Goals category reserve,ok,"NYCA, EAST, SENY, NYC, LI"
 "c^LS, c^RS","VOLL, reserve shortage penalty",2nd,Goals economics,assumed,
-pi_omega,scenario probabilities,scenario,DemData WinterScenarios,assumed,quantile bins 0.25/0.50/0.20/0.05
+pi_omega,scenario probabilities,scenario,DemData WinterScenarios,assumed,0.55 / 0.15 / 0.20 / 0.10 for S1-S4
 kappa,weight from simulated period to a year,obj,-,assumed,number of representative weeks per year
 SCR,emergency demand response,2nd (optional),DemData SCR,ok,"winter 500.7 MW, 228 MW in J"
 CO2 cap,carbon limit (optional),2nd,Goals category carbon,assumed,"derived, not a legal cap"

@@ -23,12 +23,13 @@ Accessed dates are when the file was retrieved for this project.
 | S04 | `.../grid/genInfo.csv` | same repo | same | MIT | GenData heat rate (third choice, linear fit) |
 | S05 | `.../thermal/2018_profiles.xlsx` (sheet `Nuclear_GenCost`) | same repo | same | MIT | GenData nuclear cost |
 | S06 | `.../from_nyiso/fuelPriceWeekly_2021.csv` | same repo (NYISO weekly fuel prices, 2021) | same | MIT | GenData FuelPrice: regional ratios, FO6 and coal prices |
-| S07 | `.../thermal/gen_temp_FOR.csv` | same repo | same | MIT | GenData TempFOR |
+| S07 | `.../thermal/gen_temp_FOR.csv` | same repo | same | MIT | not used since 2026-11-23 (temperature not modelled); kept for reference |
 | S08 | `.../grid/branch_prop.csv`, `if_lims_prop.csv`, `dcline_prop.csv` | same repo | same | MIT | NetData Lines (gaps), Branch57, ExternalTies |
 | S09 | `.../from_nyiso/loadHourly_2021.csv` | same repo (NYISO integrated hourly zonal load, 2021) | same | MIT | DemData Demand_current, Demand_2030 shape |
 | S10 | `.../from_nyiso/fuelmixHourly_2021.csv`, `hydroGenMonthly_2021.csv`, `thermal/2024_nyca_nonthermal.xlsx` | same repo | same | MIT | REData CF_profiles (wind, hydro shapes) |
 | S12 | `nrel/2025_v2_Workbook_11-11-2026.xlsx` | NREL, *2025 Annual Technology Baseline (ATB)*, v2 workbook, https://data.openei.org/submissions/8759 | v2, 2026-11-11; accessed 2026-11-23 | public NREL dataset on OEDI | ESSData ESS_cost_LiB_ATB (sheet `Utility-Scale Battery - R&D`, rows CAPEX, Overnight Capital Cost, Fixed O&M, Variable O&M, Grid Connection Costs, Round-Trip Efficiency; year 2030; 2-10 h; three scenarios) and ESS_cost_model |
 | S13 | `nrel/Cole-2025-Cost-Projections-Utility-Scale-Battery-Storage-2025-Update.pdf` | Cole, Ramasamy, Turan (2025), *Cost Projections for Utility-Scale Battery Storage: 2025 Update*, NREL/TP-6A40-93281, https://docs.nrel.gov/docs/fy25osti/93281.pdf | June 2025; accessed 2026-11-23 | NREL public report | ESSData ESS_cost_model: lifetime 15 yr, FOM = 4% of capacity cost incl. augmentation (no replacement), round-trip efficiency 85% (p.12) |
+| S14 | `nyiso/load/INT_RT_ACT_LOAD__CSV_2022_12.zip`, `..._2026_01.zip`, `..._2026_02.zip` | NYISO, *Integrated Real-Time Actual Load* (P-58B), monthly archives of daily csv files; nyiso.com > Load Data, raw archive http://mis.nyiso.com/public/ | accessed 2026-11-23 | NYISO public data | DemData EventsObserved, EventShapes, WinterScenarios and Demand_2030_S2..S4 (Winter Storm Elliott, Dec 2022; Fern cold stretch, Jan-Feb 2026) |
 | S11 | `derived/nygrid_thermalGenHourly_2021_totals.csv` | Column totals of `Data/thermalGenHourly_2021.csv` in https://github.com/AndersonEnergyLab-Cornell/NYgrid | commit `47698b6` (2022-05-31) | upstream has no licence file, so only the two totals are stored (see L01) | GoalData carbon rows (2021 fossil heat input and generation) |
 
 The NYgrid-python files keep their upstream folder layout so `scripts/build_data_v3.py` can read
@@ -46,6 +47,14 @@ The NYgrid-python files keep their upstream folder layout so `scripts/build_data
 | D06 | EPA, *GHG Emission Factors Hub 2025* (Jan 2025) | https://www.epa.gov/climateleadership/ghg-emission-factors-hub | `epa/ghg-emission-factors-hub-2025.pdf` | GenData `co2_t_per_mwh` (CO2 per MMBtu by fuel) | to download |
 | D07 | NRC, R.E. Ginna subsequent licence renewal application page | https://www.nrc.gov/reactors/operating/licensing/renewal/applications/ginna-subsequent | link only (web page) | Retiring `at_risk_basis` for Ginna (licence to 2029-09-18) | link only |
 | D08 | NRC, Nine Mile Point Unit 1 subsequent licence renewal application page | https://www.nrc.gov/reactors/operating/licensing/renewal/applications/nine-mile-pt-subsequent | link only (web page) | Retiring `at_risk_basis` for NMP1 (licence to 2029-08-22) | link only |
+
+### Winter scenario documents (DemData WinterScenarios)
+
+| ID | Document | Link | Suggested path | Used for | Status |
+|---|---|---|---|---|---|
+| D09 | NYISO, *Winter 2022-2023 Cold Weather Operations*, Management Committee, 2023-03-29 | https://www.nyiso.com/documents/20142/36781062/2022%20-%202023%20MC%20Cold%20Weather%20Operating%20Conditions.pdf/553413c0-7e4d-227c-39dc-6298e3a6fddc | `nyiso/Winter-2022-23-Cold-Weather-Operations-MC-2023-03-29.pdf` | Elliott event window (12/23-12/27) | to download |
+| D10 | NYISO for NYSRC EC, *Winter 2025-2026 Cold Weather Operations*, 2026-04-10 | https://www.nysrc.org/wp-content/uploads/2026/04/8.3.3-2025-2026-Cold-Weather-Ops-EC-Attachment-8.3.3.pdf | `nysrc/Winter-2025-26-Cold-Weather-Operations-2026-04-10.pdf` | 2025-26 forecast (24,200 / 25,239 MW) vs actual peak 24,317 MW; demand response ~400 MW | to download |
+| D11 | NYISO for NYSRC ICS, *Winter Fuel Constraints*, Apr 2026 | https://www.nysrc.org/wp-content/uploads/2026/04/Winter-Fuel-Contraints.pdf | `nysrc/Winter-Fuel-Constraints-2026-04.pdf` | long-duration cold stretch 1/23-2/9/2026 | to download |
 
 GenData columns that are **assumptions**, not taken from a document: `vom_usd_per_mwh`, `pmin_mw` ratio,
 `ramp_mw_per_h` (unit-type defaults in `scripts/build_data_v3.py`, table `DEF`), the age rule for

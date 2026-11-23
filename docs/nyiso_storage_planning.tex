@@ -298,19 +298,27 @@ binary charge/discharge indicators can be added if this must be excluded.
 %======================================================================
 \subsection{Uncertainty representation}
 Winter conditions are represented by a finite scenario set $\Om$ with
-probabilities $\pi_\omega$, for example:
+probabilities $\pi_\omega$. Each scenario is a full year of hourly operation
+($T=8760$, $\kappa=1$), and the scenarios differ in the intensity of the cold
+event (its peak demand) and its duration:
 \begin{center}
-\begin{tabular}{@{}cl@{}}
+\begin{tabular}{@{}cllll@{}}
 \toprule
-$\omega$ & Winter scenario \\
+$\omega$ & Winter scenario & Intensity (NYCA peak) & Duration & Shape \\
 \midrule
-1 & Typical winter \\
-2 & Short, severe cold spell \\
-3 & Prolonged cold spell \\
-4 & Prolonged, severe cold spell \\
+1 & Typical winter & low (p50) & short & 2030 baseline \\
+2 & Short, severe cold spell & high (p99) & short ($\approx$4 days) & Winter Storm Elliott, Dec 2022 \\
+3 & Prolonged cold spell & low (p50) & long ($\approx$20 days) & Fern cold stretch, Jan--Feb 2026 \\
+4 & Prolonged, severe cold spell & high (p99) & long ($\approx$20 days) & Fern shape at p99 (synthetic) \\
 \bottomrule
 \end{tabular}
 \end{center}
+Inside the event window the demand is $D^{\omega}_{z,t}=\max\{D_{z,t},\,T_{z,t}(1+a_\omega m_\omega(t))\}$,
+where $T_{z,t}$ is a typical January--February profile, $m_\omega(t)\in[0,1]$ the
+event envelope estimated from observed NYISO load, and $a_\omega$ is chosen so
+that the NYCA peak equals the target. Temperature is not modelled explicitly:
+cold-weather stress enters through demand and through the load-dependent
+winter fuel availability.
 Each scenario specifies demand $D^{\omega}_{z,t}$, large-load demand
 $L^{\omega}_{z,t}$, thermal availability $\alpha^{\omega}_{g,t}$, renewable
 output $\overline{W}^{\omega}_{r,t}$, gas and oil availability
