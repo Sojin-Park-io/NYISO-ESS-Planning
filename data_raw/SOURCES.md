@@ -1,0 +1,73 @@
+# Source register
+
+Every number in `data_v3/` comes from one of the sources below. For each one this file says
+whether the original file is in this repository or only linked, where it came from, and which
+sheets and columns use it.
+
+**Status**
+- `in repo`: the original file is in `data_raw/` at the path shown.
+- `to download`: a public document that is not in the repo yet. Save it under the suggested path and change the status to `in repo`.
+- `link only`: not stored on purpose (no licence to redistribute, or too large). Only the link, version and any derived numbers are kept.
+
+Accessed dates are when the file was retrieved for this project.
+
+---
+
+## 1. Files in this repository
+
+| ID | File in repo | Original location | Version / accessed | Licence | Used by |
+|---|---|---|---|---|---|
+| S01 | `nyiso/2026-Gold-Book-Public.pdf` | NYISO, *2026 Load & Capacity Data Report (Gold Book)*, Apr 2026. Landing page: https://www.nyiso.com/load-capacity-data-report-gold-book- | Apr 2026 edition; accessed 2026-11-18 | NYISO public document (© NYISO, all rights reserved; kept here for team reference) | Parsed by `scripts/parse_gb26*.py` into `data_gb26_parsed/`. GenData (units, capability, retirements, NewGen, NonMarket), DemData (Targets2030, weather, LargeLoad, LargeLoadQueue, SCR), REData (capacity, queue), GoalData (ESS_existing, ESS_planned), NetData (NewLines notes) |
+| S02 | `ext/boyuan276_NYgrid-python/repo/data/thermal/gen_params_2024.xlsx` | https://github.com/boyuan276/NYgrid-python | commit `64b008b` (2024-12-12); accessed 2026-11-17 | MIT (`ext/boyuan276_NYgrid-python/repo/LICENSE`) | GenData `heat_rate_c1/c0` (CEMS regression fits, first choice) |
+| S03 | `.../thermal/gen_params_2018.xlsx` | same repo | same | MIT | GenData heat rate (second choice when S02 has no fit) |
+| S04 | `.../grid/genInfo.csv` | same repo | same | MIT | GenData heat rate (third choice, linear fit) |
+| S05 | `.../thermal/2018_profiles.xlsx` (sheet `Nuclear_GenCost`) | same repo | same | MIT | GenData nuclear cost |
+| S06 | `.../from_nyiso/fuelPriceWeekly_2021.csv` | same repo (NYISO weekly fuel prices, 2021) | same | MIT | GenData FuelPrice: regional ratios, FO6 and coal prices |
+| S07 | `.../thermal/gen_temp_FOR.csv` | same repo | same | MIT | GenData TempFOR |
+| S08 | `.../grid/branch_prop.csv`, `if_lims_prop.csv`, `dcline_prop.csv` | same repo | same | MIT | NetData Lines (gaps), Branch57, ExternalTies |
+| S09 | `.../from_nyiso/loadHourly_2021.csv` | same repo (NYISO integrated hourly zonal load, 2021) | same | MIT | DemData Demand_current, Demand_2030 shape |
+| S10 | `.../from_nyiso/fuelmixHourly_2021.csv`, `hydroGenMonthly_2021.csv`, `thermal/2024_nyca_nonthermal.xlsx` | same repo | same | MIT | REData CF_profiles (wind, hydro shapes) |
+| S11 | `derived/nygrid_thermalGenHourly_2021_totals.csv` | Column totals of `Data/thermalGenHourly_2021.csv` in https://github.com/AndersonEnergyLab-Cornell/NYgrid | commit `47698b6` (2022-05-31) | upstream has no licence file, so only the two totals are stored (see L01) | GoalData carbon rows (2021 fossil heat input and generation) |
+
+The NYgrid-python files keep their upstream folder layout so `scripts/build_data_v3.py` can read
+`data_raw/ext` directly.
+
+## 2. GenData: documents to download (links verified 2026-11-23)
+
+| ID | Document | Link | Suggested path | Used for (sheet / column) | Status |
+|---|---|---|---|---|---|
+| D01 | NYISO, *Short-Term Reliability Process Report: 2026-2030 Generator Deactivation Reliability Needs (2025 Q3 STAR) Solution Selection*, 2026-04-15 | https://www.nyiso.com/documents/20142/15930753/2025-Q3-Short-Term-Reliability-Process-Report-Final.pdf/ | `nyiso/2025-Q3-STRP-Report-2026-04-15.pdf` | Retiring `retire_date`, `retire_basis` (Danskammer, Gowanus/Narrows, Pinelawn), retained units (Shoreham 1-2, Glenwood GT 3, Far Rockaway); NewGen Empire Wind note; ESS_planned `strp_selected` | to download |
+| D02 | NYISO, *2026 Q1 Short-Term Assessment of Reliability*, 2026-04-15 | https://www.nyiso.com/documents/20142/39103148/2026-Q1-STAR-Report-Final.pdf/0f53b499-360c-29a8-09f7-6fd34a05bcf9 | `nyiso/2026-Q1-STAR-Report.pdf` | background for retirements (cross-check) | to download |
+| D03 | NYISO, *Market Operations Report*, Business Issues Committee, 2026-02-11 | https://www.nyiso.com/documents/20142/56928619/Market%20Operations%20Report.BIC_02.11.26.pdf/3a003d5f-69e7-a213-b35d-7dbfe71a0d12 | `nyiso/Market-Operations-Report-BIC-2026-02-11.pdf` | FuelPrice `NG_J` (Transco Z6 NY), `FO2_UPNY/DSNY` (ULSD NY Harbor), `KER` (jet kerosene), means of Dec 2025 and Jan 2026; gas scale factor `k_ng` | to download |
+| D04 | NYISO for NYSRC ICS, *Winter Fuel Availability Constraints: Comparison with 2026-2027 Firm Fuel Elections*, Jan 2026 | https://www.nysrc.org/wp-content/uploads/2026/01/Winter-Fuel-Availability-Constraints.pdf | `nysrc/Winter-Fuel-Availability-Constraints-2026-01.pdf` | FuelAvailability (IRM 2026-27 tiers), FirmFuel | to download |
+| D05 | NYISO for NYSRC ICS #318, *Winter Fuel Availability Constraints Modeling: Final Recommendations*, 2026-07-08 | https://www.nysrc.org/wp-content/uploads/2026/07/Winter-Fuel-Availability-Constraints-Modeling-Final-Recommendations-07082026-ICS.pdf | `nysrc/Winter-Fuel-Constraints-Final-Recommendations-2026-07-08.pdf` | FuelAvailability (IRM 2027-28 tiers) | to download |
+| D06 | EPA, *GHG Emission Factors Hub 2025* (Jan 2025) | https://www.epa.gov/climateleadership/ghg-emission-factors-hub | `epa/ghg-emission-factors-hub-2025.pdf` | GenData `co2_t_per_mwh` (CO2 per MMBtu by fuel) | to download |
+| D07 | NRC, R.E. Ginna subsequent licence renewal application page | https://www.nrc.gov/reactors/operating/licensing/renewal/applications/ginna-subsequent | link only (web page) | Retiring `at_risk_basis` for Ginna (licence to 2029-09-18) | link only |
+| D08 | NRC, Nine Mile Point Unit 1 subsequent licence renewal application page | https://www.nrc.gov/reactors/operating/licensing/renewal/applications/nine-mile-pt-subsequent | link only (web page) | Retiring `at_risk_basis` for NMP1 (licence to 2029-08-22) | link only |
+
+GenData columns that are **assumptions**, not taken from a document: `vom_usd_per_mwh`, `pmin_mw` ratio,
+`ramp_mw_per_h` (unit-type defaults in `scripts/build_data_v3.py`, table `DEF`), the age rule for
+`at_risk_by_2030`, and heat-rate defaults by unit type when S02-S04 have no fit (`heat_rate_source` says which).
+
+## 3. Other workbooks (links to be filled in during each review)
+
+| Workbook | Source | In repo / link | Note |
+|---|---|---|---|
+| NetData | NYSRC, IRM 2026-27 study appendices, Table A.12 (interface limits) | to find | Lines, InterfaceGroups |
+| NetData | NYSRC ICS, IRM 2027-28 PBC topology update (2026-06-03) | to find | Lines (Dysinger East, Moses South, West Central) |
+| NetData | NYISO Board decision on NYC PPTN (Propel NY), 2023; Propel NY presentation 2022; NYPA transmission map 2026-08 | to find | NewLines, InterfaceGroups_New |
+| NetData / DemData / REData / GoalData | 2026 Gold Book | S01 | tables listed in each sheet's `source` column |
+| DemData | NYISO hourly zonal load 2021 | S09 | |
+| REData | NYISO 2025-2044 System & Resource Outlook, Fig. 6 | to find | Capacity `firm_2030` |
+| REData / GoalData | Ahmadi et al. (2025), *Applied Energy* 401:126706, Tables 4-5, https://doi.org/10.1016/j.apenergy.2025.126706 | link only (publisher copyright) | Capacity `clcpa_2030_paper`, ESS_cost |
+| GoalData | NY Public Service Law s.74; PSC Orders in Case 18-E-0130 (2018-12-13, 2024-06-20, 2025-02-13, 2025-03-21) | to find | storage_goal rows |
+| GoalData | NYCEDC press release 2024-05-16; NYLCV/NYSEIA recommendations Dec 2025; LIPA IRP 2024 | to find | storage_goal rows (NYC, LIPA) |
+| GoalData | NYISO Locational Reserve Requirements | to find | reserve rows |
+| GoalData | IRC s.48E as amended (Jul 2025) | to find | economics `itc_48e_storage_rate` |
+
+## 4. Not stored
+
+| ID | What | Link | Why |
+|---|---|---|---|
+| L01 | `Data/thermalGenHourly_2021.csv` (55.7 MB, hourly unit generation and heat input, 2021) | https://github.com/AndersonEnergyLab-Cornell/NYgrid (commit `47698b6`) | no licence file upstream and over GitHub's 50 MB warning size. Totals in S11. To use the full file, clone the repo into `data_raw/ext/AndersonEnergyLab-Cornell_NYgrid/repo` (git-ignored) |
+| L02 | Ahmadi et al. (2025) paper PDF | https://doi.org/10.1016/j.apenergy.2025.126706 | publisher copyright |

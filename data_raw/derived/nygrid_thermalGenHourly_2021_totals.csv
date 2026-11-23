@@ -1,0 +1,2 @@
+source_file,source_commit,hourlyGen_sum_mwh,hourlyHeatInput_sum_mmbtu,n_rows
+AndersonEnergyLab-Cornell/NYgrid Data/thermalGenHourly_2021.csv,47698b6c7823ae7b1bc6935e5601d5b64b8f918e,50079606,416259036.88600004,1226400
