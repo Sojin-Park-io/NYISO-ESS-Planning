@@ -1,0 +1,17 @@
+book,sheet,data_item,v2_source,v3_source,applied_in_v3,note
+GenData,GenData,unit list & capability,2024 GB (v1-v2),2026 Gold Book Table III-2a,o,re-built from the 2026 Gold Book unit table; zone totals match Table III-3b
+GenData,Retiring,retirements / status,"2025 GB, STRP (v2)",2026 Gold Book Tables IV-4/5/6 + STRP,o,by PTID; Coxsackie 2027-04-30; Gowanus 3-6 & Narrows 2-1/2-7 IIFO since 2025
+GenData,NewGen,offshore wind,2025 GB (v2),2026 Gold Book Table IV-1a,o,Empire Wind 1 and Sunrise COD Jul-27
+GenData,FuelAvailability / FirmFuel,winter fuel limits,-,NYSRC/NYISO winter fuel constraint modelling 2026,o,new sheets
+GenData,NonMarket,non-market units,-,2026 Gold Book Table III-2b,o,new sheet (reference only)
+NetData,NewLines,new transmission,2025 GB (v2),2026 Gold Book Table VII,o,"Clean Path no longer listed; Propel Q1289 S 2030; CHPE 1,250 MW"
+DemData,Targets2030,2030 zonal energy/peaks,2025 GB (v2),2026 Gold Book Tables I-2/I-3a/I-3b,o,"160,160 GWh; 32,250 MW summer; 26,310 MW winter"
+DemData,Targets2030_weather / WinterScenarios,weather percentiles,-,"2026 Gold Book Tables I-6, I-7",o,new sheets
+DemData,LargeLoad / LargeLoadQueue,large loads,2025 GB (v2),"2026 Gold Book Tables I-14, IV-7",o,flexible MW added; 48-project queue
+DemData,SCR,demand response,-,2026 Gold Book Table I-17,o,new sheet
+REData,Capacity,current wind/solar/hydro,2025 GB (v2),"2026 Gold Book III-2a/b, III-3b",o,
+REData,Capacity,queue scenario,2025 GB (v2),2026 Gold Book Table IV-1a,o,
+GoalData,Goals,ESS goals,PSC orders + NYSERDA awards (v2),"PSL s.74, PSC orders, NYC, LIPA",o,contracted / awarded MW removed; NYC and LIPA goals added; federal: none
+GoalData,ESS_existing / ESS_planned,storage units,2024 / 2025 GB (v2),2026 Gold Book,o,
+DemData,Demand_current,hourly zonal load,2021,EIA / NYISO 2025-2026,x,still not downloadable here
+REData,CF_profiles,hourly RE shapes,2021 / synthetic,"NYISO fuel mix 2025-26, NREL",x,still not downloadable here

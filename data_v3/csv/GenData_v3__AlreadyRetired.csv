@@ -1,0 +1,5 @@
+name,ptid,zone,unit_type,fuel1,nameplate_mw,notes
+Chautauqua LFGE,323629,A,IC,MTE,9.6,
+Madison County LF,323628,E,IC,MTE,1.6,(R)(3)
+Astoria GT 01,23523,J,GT,NG,16.0,(R)(8)
+Stony Brook (BTM:NG),24151,K,GT,NG,47.0,(E)(9)

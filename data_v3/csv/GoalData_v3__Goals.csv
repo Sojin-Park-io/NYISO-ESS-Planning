@@ -1,0 +1,74 @@
+category,item,zone,year,value,unit,status,source,note
+storage_goal,nys_statutory_2030,NYCA,2030,3000.0,MW,V,NY Public Service Law s.74 (CLCPA); PSC Order 2025-03-21,statutory floor
+storage_goal,nys_psc_total_2030,NYCA,2030,6000.0,MW,V,PSC Order 2024-06-20 (Case 18-E-0130),6 GW = ~1.3 GW procured under 2018 order + 4.7 GW new
+storage_goal,nys_psc_bulk_new_2030,NYCA,2030,3000.0,MW,V,PSC Order 2024-06-20,"transmission-connected, NYISO market; this is the part the zonal model builds"
+storage_goal,nys_psc_retail_new_2030,NYCA,2030,1500.0,MW,V,PSC Order 2024-06-20; PSC Order 2025-02-13,distribution-connected (community/C&I)
+storage_goal,nys_psc_residential_new_2030,NYCA,2030,200.0,MW,V,PSC Order 2024-06-20; PSC Order 2025-02-13,behind the meter
+storage_goal,nys_interim_2025,NYCA,2025,1500.0,MW,V,PSC Order 2018-12-13,historical interim goal
+storage_goal,nys_state_energy_plan_2040,NYCA,2040,9400.0,MW,V,2025 State Energy Plan (as reported for the draft plan),long-term reference
+storage_goal,nyc_city_goal_2025,J,2025,500.0,MW,V,NYCEDC press release 2024-05-16 (city target 500 MW installed by 2025),
+storage_goal,nyc_proposed_2030,J,2030,2000.0,MW,A,NYLCV / NYSEIA recommendations to Mayor Mamdani (Dec 2025); press reports it as a city target,no official city document found; Roadmap analysis also implies ~2 GW in the five boroughs
+storage_goal,lipa_long_island_2030,K,2030,750.0,MW,V,LIPA Integrated Resource Plan (approved 2024): storage up to 750 MW on Long Island,LI load share (12.5%) of 6 GW
+storage_goal,federal_minimum,US,2030,,MW,none,No federal storage deployment mandate; FERC Order 841 only opens wholesale markets,use federal policy through the ITC instead
+storage_policy,dac_benefit_share,NYCA,2030,0.35,fraction of benefits,V,PSC Order 2024-06-20 (NYSERDA program page),at least 35% of benefits to disadvantaged communities
+capacity_outlook,battery_storage_outlook_base,NYCA,2035,400.0,MW,V,"NYISO 2025-2044 Outlook Fig. 6, Base Case",
+capacity_outlook,pumped_storage,NYCA,2035,1410.0,MW,V,NYISO 2025-2044 Outlook Fig. 6,
+renewable,renewable_share_target,NYCA,2030,0.7,fraction of load,V,CLCPA,
+renewable,renewable_share_on_track,NYCA,2030,0.45,fraction of load,V,"City & State NY, April 2026 (state projection incl. pipeline)",
+renewable,renewable_share_expected_year_70pct,NYCA,2033,0.7,fraction of load,V,Draft Clean Energy Standard Biennial Review (2033),
+renewable,zero_emission_share_target,NYCA,2040,1.0,fraction of load,V,CLCPA,
+renewable,offshore_wind_target,NYCA,2035,9000.0,MW,V,CLCPA,
+renewable,distributed_solar_target,NYCA,2025,6000.0,MW,V,CLCPA,
+renewable,upstate_zero_emission_share (zones A-E),A-E,2030,1.0,fraction of load,V,"Ahmadi et al. 2025 Sec. 4, from NYSERDA Power Grid Study",
+renewable,downstate_zero_emission_share (zones F-K),F-K,2030,0.8,fraction of load,V,"Ahmadi et al. 2025 Sec. 4, from NYSERDA Power Grid Study",
+capacity,LBW_firm_2030,NYCA,2030,3269.0,MW,V/A,"NYISO 2025-2044 Outlook Fig. 6 Base Case 2035, used as 2030 proxy",
+capacity,LBW_clcpa_paper,NYCA,2030,8761.0,MW,V,Ahmadi et al. 2025 Table 5,
+capacity,OSW_firm_2030,NYCA,2030,1872.0,MW,V/A,"NYISO 2025-2044 Outlook Fig. 6 Base Case 2035, used as 2030 proxy",
+capacity,OSW_clcpa_paper,NYCA,2030,9000.0,MW,V,Ahmadi et al. 2025 Table 5,
+capacity,UPV_firm_2030,NYCA,2030,2546.0,MW,V/A,"NYISO 2025-2044 Outlook Fig. 6 Base Case 2035, used as 2030 proxy",
+capacity,UPV_clcpa_paper,NYCA,2030,19631.0,MW,V,Ahmadi et al. 2025 Table 5,
+capacity,"DPV_clcpa_paper (BTM, already netted from load)",NYCA,2030,5440.0,MW,V,Ahmadi et al. 2025 Table 5,
+capacity,BTM_PV_outlook,NYCA,2035,12643.0,MW,V,NYISO 2025-2044 Outlook Fig. 6,
+capacity,nuclear,NYCA,2035,3366.0,MW,V,NYISO 2025-2044 Outlook Fig. 6,
+capacity,fossil_outlook_base,NYCA,2035,26436.0,MW,V,NYISO 2025-2044 Outlook Fig. 6,
+capacity,fossil_outlook_contract,NYCA,2035,23415.0,MW,V,NYISO 2025-2044 Outlook Fig. 6,
+carbon,co2_baseline_cems_units,NYCA,2021,22.09,Mt CO2/yr,A,computed: NYgrid thermalGenHourly heat input x 0.05306 t/MMBtu,"fossil generation 50.1 TWh, fleet rate 0.441 t/MWh"
+carbon,co2_cap_clcpa_70pct,NYCA,2030,9.28,Mt CO2/yr,A,derived: (30% of 2030 load - nuclear) x fleet rate,upper bound on fossil energy if 70% of load is renewable
+carbon,co2_cap_on_track_45pct,NYCA,2030,26.94,Mt CO2/yr,A,derived: (55% of 2030 load - nuclear) x fleet rate,consistent with 45% renewable on-track projection
+carbon,economy_wide_ghg_reduction_vs_1990,NYS,2030,0.4,fraction,V,CLCPA,"economy-wide, not a power-sector cap"
+carbon,co2_price_rggi,NYCA,2030,,$/short ton,missing,RGGI auction results / NYISO Outlook assumptions,not retrieved; fill in if a carbon price is used instead of a cap
+demand,large_load_queue_iv7,NYCA,2026,12330.1,MW,V,"2026 Gold Book Table IV-7 (48 load interconnection requests, 2026-03-15)",zonal list in DemData LargeLoadQueue
+demand,large_load_winter_2030_31,NYCA,2030,1908.0,MW,V,2026 Gold Book Table I-14,zonal split in DemData LargeLoad
+demand,large_load_energy_2030,NYCA,2030,12780.0,GWh,V,2026 Gold Book Table I-14,
+demand,large_load_flexible_2030,NYCA,2030,675.0,MW,V,2026 Gold Book Table I-14,peak reduction large loads can offer
+demand,btm_storage_2030_forecast,NYCA,2030,1228.0,MW,V,2026 Gold Book Table I-12a,behind the meter; already inside the load forecast
+demand,energy_baseline,NYCA,2030,160160.0,GWh,V,2026 Gold Book Table I-2,
+demand,summer_peak_baseline,NYCA,2030,32250.0,MW,V,2026 Gold Book Table I-3a,
+demand,winter_peak_baseline,NYCA,2030,26310.0,MW,V,2026 Gold Book Table I-3b,
+demand,winter_peak_p90_2030_31,NYCA,2030,27678.0,MW,V,2026 Gold Book Table I-7c,
+demand,winter_peak_p99_2030_31,NYCA,2030,28860.0,MW,V,2026 Gold Book Table I-7f,
+demand,winter_peak_forecast_2026_27_baseline,NYCA,2026,24620.0,MW,V,2026 Gold Book Table I-3b; Winter Capacity Assessment (OC 2026-11-12),
+demand,winter_peak_forecast_2026_27_p90,NYCA,2026,25777.0,MW,V,2026 Gold Book Table I-7c; Winter Capacity Assessment,
+demand,winter_peak_forecast_2026_27_p99,NYCA,2026,26787.0,MW,V,2026 Gold Book Table I-7f; Winter Capacity Assessment,
+fuel,winter_capacity_margin_loss_of_nonfirm_gas_baseline,NYCA,2026,2224.0,MW,V,NYISO 2026-27 Winter Capacity Assessment,"p90: 1,067 MW; p99: 57 MW"
+fuel,winter_generation_capacity_2026_27,NYCA,2026,40209.0,MW,V,NYISO 2026-27 Winter Capacity Assessment,
+demand,winter_peak_actual_2025_26,NYCA,2026,24317.0,MW,V,2026 Gold Book Table I-3b (2025-26 actual),
+reserve,spin_10min_NYCA,A-K,2026,655.0,MW,V,"NYISO Locational Reserve Requirements (current posting, NYC values updated for CHPE)",
+reserve,total_10min_NYCA,A-K,2026,1310.0,MW,V,"NYISO Locational Reserve Requirements (current posting, NYC values updated for CHPE)",
+reserve,total_30min_NYCA,A-K,2026,2620.0,MW,V,"NYISO Locational Reserve Requirements (current posting, NYC values updated for CHPE)",
+reserve,spin_10min_EAST,F-K,2026,330.0,MW,V,"NYISO Locational Reserve Requirements (current posting, NYC values updated for CHPE)",
+reserve,total_10min_EAST,F-K,2026,1200.0,MW,V,"NYISO Locational Reserve Requirements (current posting, NYC values updated for CHPE)",
+reserve,total_30min_EAST,F-K,2026,1200.0,MW,V,"NYISO Locational Reserve Requirements (current posting, NYC values updated for CHPE)",
+reserve,spin_10min_SENY,G-K,2026,0.0,MW,V,"NYISO Locational Reserve Requirements (current posting, NYC values updated for CHPE)",
+reserve,total_10min_SENY,G-K,2026,0.0,MW,V,"NYISO Locational Reserve Requirements (current posting, NYC values updated for CHPE)",
+reserve,total_30min_SENY,G-K,2026,1800.0,MW,V,"NYISO Locational Reserve Requirements (current posting, NYC values updated for CHPE)","1,300 (HB00-05,23) / 1,550 (HB06,22) / 1,800 (HB07-21)"
+reserve,spin_10min_NYC,J,2026,0.0,MW,V,"NYISO Locational Reserve Requirements (current posting, NYC values updated for CHPE)",
+reserve,total_10min_NYC,J,2026,625.0,MW,V,"NYISO Locational Reserve Requirements (current posting, NYC values updated for CHPE)",
+reserve,total_30min_NYC,J,2026,1250.0,MW,V,"NYISO Locational Reserve Requirements (current posting, NYC values updated for CHPE)","was 500 / 1,000 before CHPE"
+reserve,spin_10min_LI,K,2026,0.0,MW,V,"NYISO Locational Reserve Requirements (current posting, NYC values updated for CHPE)",
+reserve,total_10min_LI,K,2026,120.0,MW,V,"NYISO Locational Reserve Requirements (current posting, NYC values updated for CHPE)",
+reserve,total_30min_LI,K,2026,540.0,MW,V,"NYISO Locational Reserve Requirements (current posting, NYC values updated for CHPE)",30-min range 270-540
+economics,itc_48e_storage_rate,US,2030,0.3,fraction of capex,A,IRC s.48E as amended by OBBBA (Jul 2025): storage keeps full credit if construction begins by end-2033,30% base rate with prevailing wage assumed; domestic-content / energy-community adders and FEOC rules not applied
+economics,discount_rate_real,NYCA,2030,0.07,1/yr,A,modelling assumption,for the capital recovery factor
+economics,reserve_shortage_penalty,NYCA,2030,1000.0,$/MW-h,A,modelling assumption,c^RS in the formulation
+economics,value_of_lost_load,NYCA,2030,10000.0,$/MWh,A,modelling assumption,

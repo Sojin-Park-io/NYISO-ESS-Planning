@@ -1,0 +1,15 @@
+name,zone,ptid,type,power_mw,winter_capability_mw,duration_h_assumed,source,energy_mwh_assumed
+Lewiston PS (Fleet),A,23760,pumped storage,240.0,240.0,10.0,2026 Gold Book Table III-2a/III-2b,2400.0
+KCE NY 6,A,323823,battery/flywheel,20.0,20.0,4.0,2026 Gold Book Table III-2a/III-2b,80.0
+East Pulaski ESR,C,323781,battery/flywheel,2.0,0.0,4.0,2026 Gold Book Table III-2a/III-2b,8.0
+Orangeville ESR,C,323794,battery/flywheel,20.0,0.0,4.0,2026 Gold Book Table III-2a/III-2b,80.0
+North Country ESR,D,323785,battery/flywheel,20.0,0.0,4.0,2026 Gold Book Table III-2a/III-2b,80.0
+Gilboa 1,F,23756,pumped storage,290.0,289.7,10.0,2026 Gold Book Table III-2a/III-2b,2900.0
+Gilboa 2,F,23757,pumped storage,290.0,291.7,10.0,2026 Gold Book Table III-2a/III-2b,2900.0
+Gilboa 3,F,23758,pumped storage,290.0,292.6,10.0,2026 Gold Book Table III-2a/III-2b,2900.0
+Gilboa 4,F,23759,pumped storage,290.0,291.8,10.0,2026 Gold Book Table III-2a/III-2b,2900.0
+Beacon LESR,F,323632,battery/flywheel,20.0,0.0,4.0,2026 Gold Book Table III-2a/III-2b,80.0
+KCE NY 1,F,323755,battery/flywheel,20.0,0.0,4.0,2026 Gold Book Table III-2a/III-2b,80.0
+Pomona ESR,G,323819,battery/flywheel,3.0,3.0,4.0,2026 Gold Book Table III-2a/III-2b,12.0
+East Hampton Battery Storage,K,5066,battery/flywheel,5.0,0.0,4.0,2026 Gold Book Table III-2a/III-2b,20.0
+Montauk Battery Storage,K,5068,battery/flywheel,5.0,0.0,4.0,2026 Gold Book Table III-2a/III-2b,20.0

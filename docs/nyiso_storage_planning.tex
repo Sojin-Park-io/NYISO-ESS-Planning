@@ -1,0 +1,400 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{booktabs,longtable,array}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\Z}{\mathcal{Z}}
+\newcommand{\Lset}{\mathcal{L}}
+\newcommand{\K}{\mathcal{K}}
+\newcommand{\G}{\mathcal{G}}
+\newcommand{\R}{\mathcal{R}}
+\newcommand{\X}{\mathcal{X}}
+\newcommand{\T}{\mathcal{T}}
+\newcommand{\D}{\mathcal{D}}
+\newcommand{\Om}{\Omega}
+\newcommand{\ch}{\mathrm{ch}}
+\newcommand{\dis}{\mathrm{dis}}
+
+\title{Zonal Energy Storage Planning for the 2030 NYISO Grid\\
+under Extreme Winter Conditions:\\
+Deterministic and Two-Stage Stochastic Formulations}
+\author{Cihang Huang \and Sojin Park\\[2pt]
+\small The University of Texas at Austin}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+%======================================================================
+\section{Modeling Scope and Assumptions}
+%======================================================================
+We determine where (which NYISO load zone) and how much (MW and MWh) battery
+energy storage should be installed so that the projected 2030 New York
+Control Area (NYCA) system can be operated reliably and at least cost during
+extreme winter conditions.
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Network.} The eleven NYISO load zones (A--K) are nodes of a
+        transportation (``pipe-and-bubble'') network. Inter-zonal links are
+        limited by transfer capabilities, and selected groups of links are
+        additionally limited by interface limits (e.g., Central East,
+        UPNY--SENY). Neighboring areas (PJM, ISO-NE, Hydro-Qu\'ebec, IESO)
+        are represented as bounded imports.
+  \item \textbf{Time.} The operating horizon is a representative winter
+        period (e.g., a 7--14 day cold spell) with hourly resolution.
+  \item \textbf{Generation.} Thermal units (or zone--technology clusters)
+        are dispatched linearly without unit commitment. Gas-fired output in
+        gas-constrained zones is limited by a daily gas budget; dual-fuel
+        units may burn oil subject to on-site inventory.
+  \item \textbf{Storage.} New storage is a continuous investment in power
+        and energy capacity per zone; existing and contracted storage is
+        given.
+  \item \textbf{Two steps.} Step~1 (Section~\ref{sec:det}) solves the
+        problem for a single planning scenario. Step~2
+        (Section~\ref{sec:sto}) treats the winter condition as uncertain and
+        solves a two-stage stochastic program in which investment is decided
+        before the scenario is realized.
+\end{itemize}
+
+%======================================================================
+\section{Nomenclature}
+%======================================================================
+\renewcommand{\arraystretch}{1.15}
+
+\subsection*{Sets and indices}
+\begin{longtable}{@{}p{0.20\textwidth}p{0.76\textwidth}@{}}
+$z \in \Z$ & NYISO load zones, $\Z=\{\mathrm{A},\dots,\mathrm{K}\}$ \\
+$l \in \Lset$ & Inter-zonal links; $o(l)$ and $d(l)$ are the origin and destination zones of link $l$ \\
+$k \in \K$ & Transmission interfaces; $\Lset_k \subseteq \Lset$ are the links forming interface $k$ \\
+$g \in \G$ & Thermal generators (or clusters); $\G_z$ located in zone $z$ \\
+$\G^{\mathrm{NG}} \subseteq \G$ & Gas-capable generators (gas-only and dual-fuel) \\
+$\G^{\mathrm{DF}} \subseteq \G^{\mathrm{NG}}$ & Dual-fuel generators (gas/oil) \\
+$r \in \R$ & Renewable and other profile-based resources (wind, solar, run-of-river hydro); $\R_z$ in zone $z$ \\
+$x \in \X$ & External control areas; $\X_z$ connected to zone $z$ \\
+$\Z^{\mathrm{gas}} \subseteq \Z$ & Gas-constrained zones (e.g., F--K) \\
+$a \in \mathcal{A}$ & Reserve areas (e.g., NYCA, East, SENY, NYC, LI); $\Z_a \subseteq \Z$ \\
+$t \in \T$ & Hours of the operating horizon, $\T=\{1,\dots,T\}$ \\
+$d \in \D$ & Gas days; $\T_d \subseteq \T$ are the hours of day $d$ \\
+$\omega \in \Om$ & Winter scenarios (stochastic model only) \\
+\end{longtable}
+
+\subsection*{Parameters}
+\begin{longtable}{@{}p{0.20\textwidth}p{0.76\textwidth}@{}}
+\multicolumn{2}{@{}l}{\emph{Investment}}\\
+$c^{P}_z,\; c^{E}_z$ & Annualized storage investment cost for power [\$/MW-yr] and energy [\$/MWh-yr] in zone $z$ (capital cost $\times$ capital recovery factor, net of the investment tax credit, plus fixed O\&M) \\
+$\overline{X}^{P}_z$ & Maximum new storage power capacity that can be built in zone $z$ [MW] \\
+$\tau^{\min},\; \tau^{\max}$ & Minimum and maximum storage duration [h] \\
+$P^{0}_z,\; E^{0}_z$ & Existing and contracted storage power [MW] and energy [MWh] in zone $z$ \\
+$P^{\mathrm{tgt}}$ & Statewide storage deployment target [MW] (optional policy constraint) \\
+$B$ & Annualized investment budget [\$/yr] (optional) \\[4pt]
+\multicolumn{2}{@{}l}{\emph{Operation}}\\
+$\kappa$ & Weight converting operating cost of the simulated horizon to an annual basis \\
+$\Delta$ & Time-step length [h] ($\Delta=1$) \\
+$D_{z,t}$ & Baseline demand in zone $z$, hour $t$ [MW] \\
+$L_{z,t}$ & Large-load (data center, manufacturing) demand in zone $z$, hour $t$ [MW] \\
+$\overline{P}_g$ & Winter capability of generator $g$ [MW] \\
+$\alpha_{g,t}$ & Availability factor of generator $g$ in hour $t$ (outages, cold-weather derating) $\in[0,1]$ \\
+$RU_g,\; RD_g$ & Ramp-up and ramp-down limits of generator $g$ [MW/h] \\
+$c_g$ & Variable cost of generator $g$ on its primary fuel [\$/MWh] \\
+$c^{\mathrm{oil}}_g$ & Variable cost of dual-fuel generator $g$ on oil [\$/MWh] \\
+$h_g,\; h^{\mathrm{oil}}_g$ & Heat rate of generator $g$ on gas and on oil [MMBtu/MWh] \\
+$\overline{\Gamma}_{d}$ & Gas available for power generation in the gas-constrained zones on day $d$ [MMBtu] \\
+$O_g$ & Usable oil inventory (including expected resupply) of generator $g$ over the horizon [MMBtu] \\
+$\overline{W}_{r,t}$ & Available output of resource $r$ in hour $t$ [MW] \\
+$\overline{F}^{+}_l,\; \overline{F}^{-}_l$ & Transfer limit of link $l$ in the forward and reverse direction [MW] \\
+$\overline{F}_k$ & Limit of interface $k$ [MW] \\
+$\overline{M}_{x,t}$ & Import limit from external area $x$ in hour $t$ [MW] \\
+$c^{\mathrm{imp}}_{x,t}$ & Import price from external area $x$ [\$/MWh] \\
+$\eta^{\ch},\; \eta^{\dis}$ & Storage charging and discharging efficiency \\
+$\sigma^{0}$ & Initial (and minimum final) state of charge as a fraction of energy capacity \\
+$R^{\mathrm{req}}_{a,t}$ & Operating reserve requirement of reserve area $a$ in hour $t$ [MW] \\
+$\tau^{R}$ & Duration for which storage must be able to sustain its reserve [h] \\
+$c^{\mathrm{LS}}$ & Value of lost load [\$/MWh] \\
+$c^{\mathrm{RS}}$ & Reserve shortage penalty [\$/MW-h] \\[4pt]
+\multicolumn{2}{@{}l}{\emph{Stochastic model}}\\
+$\pi_\omega$ & Probability of scenario $\omega$, $\sum_{\omega}\pi_\omega = 1$ \\
+$(\cdot)^{\omega}$ & Scenario-dependent value of a parameter: $D^{\omega}_{z,t}$, $L^{\omega}_{z,t}$, $\alpha^{\omega}_{g,t}$, $\overline{W}^{\omega}_{r,t}$, $\overline{\Gamma}^{\omega}_{d}$, $O^{\omega}_g$, $\overline{M}^{\omega}_{x,t}$, $\overline{F}^{\omega}_k$ \\
+$\beta,\; \lambda$ & CVaR confidence level and risk-aversion weight (risk-averse extension) \\
+\end{longtable}
+
+\subsection*{Decision variables}
+\begin{longtable}{@{}p{0.20\textwidth}p{0.76\textwidth}@{}}
+\multicolumn{2}{@{}l}{\emph{First stage (investment)}}\\
+$x^{P}_z \ge 0$ & New storage power capacity in zone $z$ [MW] \\
+$x^{E}_z \ge 0$ & New storage energy capacity in zone $z$ [MWh] \\[4pt]
+\multicolumn{2}{@{}l}{\emph{Second stage (operation); a superscript $\omega$ is added in the stochastic model}}\\
+$p_{g,t} \ge 0$ & Output of generator $g$ on its primary fuel [MW] \\
+$p^{\mathrm{oil}}_{g,t} \ge 0$ & Output of dual-fuel generator $g$ on oil [MW] \\
+$w_{r,t} \ge 0$ & Dispatched output of resource $r$ [MW] \\
+$f_{l,t}$ & Power flow on link $l$ from $o(l)$ to $d(l)$ [MW] \\
+$m_{x,t} \ge 0$ & Import from external area $x$ [MW] \\
+$q^{\ch}_{z,t},\; q^{\dis}_{z,t} \ge 0$ & Storage charging and discharging power in zone $z$ [MW] \\
+$e_{z,t} \ge 0$ & Storage state of charge in zone $z$ at the end of hour $t$ [MWh] \\
+$\rho_{g,t},\; \rho^{S}_{z,t} \ge 0$ & Operating reserve provided by generator $g$ and by storage in zone $z$ [MW] \\
+$u_{z,t} \ge 0$ & Unserved demand in zone $z$ [MW] \\
+$s_{a,t} \ge 0$ & Reserve shortage in reserve area $a$ [MW] \\
+$\zeta,\; \nu_\omega \ge 0$ & Value-at-risk and excess-cost variables (risk-averse extension) \\
+\end{longtable}
+
+For compactness, let $\bm{x} = (x^{P}_z, x^{E}_z)_{z\in\Z}$ denote the
+investment decisions and $\bm{y}$ all operating variables.
+
+%======================================================================
+\section{Step 1: Deterministic Storage Planning Model}\label{sec:det}
+%======================================================================
+A single planning scenario is assumed (e.g., the baseline 2030 winter-peak
+forecast combined with a prolonged cold spell).
+
+\subsection{Objective}
+\begin{equation}\label{eq:det-obj}
+\min_{\bm{x},\,\bm{y}} \;\;
+\underbrace{\sum_{z\in\Z}\left(c^{P}_z x^{P}_z + c^{E}_z x^{E}_z\right)}_{C^{\mathrm{inv}}(\bm{x})}
+\;+\; \kappa\, C^{\mathrm{op}}(\bm{y}),
+\end{equation}
+where the operating cost over the horizon is
+\begin{equation}\label{eq:opcost}
+\begin{aligned}
+C^{\mathrm{op}}(\bm{y}) = \sum_{t\in\T}\Delta\Bigg[
+ & \sum_{g\in\G} c_g\, p_{g,t}
+ + \sum_{g\in\G^{\mathrm{DF}}} c^{\mathrm{oil}}_g\, p^{\mathrm{oil}}_{g,t}
+ + \sum_{x\in\X} c^{\mathrm{imp}}_{x,t}\, m_{x,t} \\
+ & + c^{\mathrm{LS}} \sum_{z\in\Z} u_{z,t}
+ + c^{\mathrm{RS}} \sum_{a\in\mathcal{A}} s_{a,t}
+ \Bigg].
+\end{aligned}
+\end{equation}
+
+\subsection{Investment constraints}
+\begin{align}
+& 0 \le x^{P}_z \le \overline{X}^{P}_z, && \forall z\in\Z, \label{eq:inv-max}\\
+& \tau^{\min} x^{P}_z \le x^{E}_z \le \tau^{\max} x^{P}_z, && \forall z\in\Z, \label{eq:inv-dur}\\
+& \sum_{z\in\Z}\left(P^{0}_z + x^{P}_z\right) \ge P^{\mathrm{tgt}}, && \text{(optional: statewide target)} \label{eq:inv-tgt}\\
+& \sum_{z\in\Z}\left(c^{P}_z x^{P}_z + c^{E}_z x^{E}_z\right) \le B. && \text{(optional: budget)} \label{eq:inv-bud}
+\end{align}
+Constraints \eqref{eq:inv-tgt} and \eqref{eq:inv-bud} are alternatives used
+in different study cases: \eqref{eq:inv-tgt} forces the 6~GW goal and lets
+the model choose location and duration, whereas dropping it reveals the
+economically and reliability-driven build.
+
+\subsection{Operating constraints}
+\paragraph{Zonal power balance.} For all $z\in\Z$, $t\in\T$:
+\begin{equation}\label{eq:bal}
+\begin{aligned}
+\sum_{g\in\G_z} p_{g,t}
++ \sum_{g\in\G_z\cap\G^{\mathrm{DF}}} p^{\mathrm{oil}}_{g,t}
++ \sum_{r\in\R_z} w_{r,t}
++ \sum_{x\in\X_z} m_{x,t}
++ \sum_{l:\,d(l)=z} f_{l,t} - \sum_{l:\,o(l)=z} f_{l,t} & \\
++\; q^{\dis}_{z,t} - q^{\ch}_{z,t} + u_{z,t}
+& = D_{z,t} + L_{z,t}.
+\end{aligned}
+\end{equation}
+
+\paragraph{Transmission.}
+\begin{align}
+& -\overline{F}^{-}_l \le f_{l,t} \le \overline{F}^{+}_l, && \forall l\in\Lset,\ t\in\T, \label{eq:flow}\\
+& \sum_{l\in\Lset_k} f_{l,t} \le \overline{F}_k, && \forall k\in\K,\ t\in\T, \label{eq:iface}\\
+& 0 \le m_{x,t} \le \overline{M}_{x,t}, && \forall x\in\X,\ t\in\T. \label{eq:imp}
+\end{align}
+
+\paragraph{Thermal generation.} With $p^{\mathrm{oil}}_{g,t}\equiv 0$ for $g\notin\G^{\mathrm{DF}}$:
+\begin{align}
+& p_{g,t} + p^{\mathrm{oil}}_{g,t} + \rho_{g,t} \le \alpha_{g,t}\,\overline{P}_g, && \forall g\in\G,\ t\in\T, \label{eq:gmax}\\
+& -RD_g \le \left(p_{g,t}+p^{\mathrm{oil}}_{g,t}\right) - \left(p_{g,t-1}+p^{\mathrm{oil}}_{g,t-1}\right) \le RU_g, && \forall g\in\G,\ t\in\T\setminus\{1\}. \label{eq:ramp}
+\end{align}
+
+\paragraph{Winter fuel availability.}
+\begin{align}
+& \sum_{t\in\T_d}\ \sum_{z\in\Z^{\mathrm{gas}}}\ \sum_{g\in\G_z\cap\G^{\mathrm{NG}}} h_g\, p_{g,t}\,\Delta \le \overline{\Gamma}_{d}, && \forall d\in\D, \label{eq:gas}\\
+& \sum_{t\in\T} h^{\mathrm{oil}}_g\, p^{\mathrm{oil}}_{g,t}\,\Delta \le O_g, && \forall g\in\G^{\mathrm{DF}}. \label{eq:oil}
+\end{align}
+
+\paragraph{Renewable and profile-based resources.}
+\begin{equation}\label{eq:res}
+0 \le w_{r,t} \le \overline{W}_{r,t}, \qquad \forall r\in\R,\ t\in\T.
+\end{equation}
+
+\paragraph{Energy storage.} For all $z\in\Z$, $t\in\T$:
+\begin{align}
+& q^{\ch}_{z,t} \le P^{0}_z + x^{P}_z, \label{eq:es-ch}\\
+& q^{\dis}_{z,t} + \rho^{S}_{z,t} \le P^{0}_z + x^{P}_z, \label{eq:es-dis}\\
+& e_{z,t} = e_{z,t-1} + \eta^{\ch} q^{\ch}_{z,t}\Delta - \frac{1}{\eta^{\dis}}\, q^{\dis}_{z,t}\Delta, \label{eq:es-soc}\\
+& 0 \le e_{z,t} \le E^{0}_z + x^{E}_z, \label{eq:es-emax}\\
+& \tau^{R}\rho^{S}_{z,t} \le \eta^{\dis} e_{z,t}, \label{eq:es-res}
+\end{align}
+with boundary conditions
+\begin{equation}\label{eq:es-bc}
+e_{z,0} = \sigma^{0}\left(E^{0}_z + x^{E}_z\right), \qquad
+e_{z,T} \ge \sigma^{0}\left(E^{0}_z + x^{E}_z\right), \qquad \forall z\in\Z.
+\end{equation}
+
+\paragraph{Operating reserves.}
+\begin{equation}\label{eq:reserve}
+\sum_{z\in\Z_a}\left(\sum_{g\in\G_z}\rho_{g,t} + \rho^{S}_{z,t}\right) + s_{a,t} \ge R^{\mathrm{req}}_{a,t},
+\qquad \forall a\in\mathcal{A},\ t\in\T.
+\end{equation}
+
+\paragraph{Unserved demand and non-negativity.}
+\begin{equation}\label{eq:ls}
+0 \le u_{z,t} \le D_{z,t} + L_{z,t}, \qquad \forall z\in\Z,\ t\in\T; \qquad \bm{y}\ge 0 \ \text{except } f_{l,t}.
+\end{equation}
+
+\subsection{Deterministic problem}
+\begin{equation}\label{eq:det}
+\textbf{(DET)}\qquad
+\begin{aligned}
+\min_{\bm{x},\,\bm{y}} \quad & C^{\mathrm{inv}}(\bm{x}) + \kappa\, C^{\mathrm{op}}(\bm{y})\\
+\text{s.t.}\quad & \eqref{eq:inv-max}\text{--}\eqref{eq:inv-bud} \quad\text{(investment)},\\
+& \eqref{eq:bal}\text{--}\eqref{eq:ls} \quad\text{(operation)}.
+\end{aligned}
+\end{equation}
+Problem \eqref{eq:det} is a linear program. Because $\eta^{\ch}\eta^{\dis}<1$
+and all marginal costs are non-negative, simultaneous charging and
+discharging is not optimal except in hours with curtailed zero-cost energy;
+binary charge/discharge indicators can be added if this must be excluded.
+
+%======================================================================
+\section{Step 2: Two-Stage Stochastic Storage Planning Model}\label{sec:sto}
+%======================================================================
+\subsection{Uncertainty representation}
+Winter conditions are represented by a finite scenario set $\Om$ with
+probabilities $\pi_\omega$, for example:
+\begin{center}
+\begin{tabular}{@{}cl@{}}
+\toprule
+$\omega$ & Winter scenario \\
+\midrule
+1 & Typical winter \\
+2 & Short, severe cold spell \\
+3 & Prolonged cold spell \\
+4 & Prolonged, severe cold spell \\
+\bottomrule
+\end{tabular}
+\end{center}
+Each scenario specifies demand $D^{\omega}_{z,t}$, large-load demand
+$L^{\omega}_{z,t}$, thermal availability $\alpha^{\omega}_{g,t}$, renewable
+output $\overline{W}^{\omega}_{r,t}$, gas and oil availability
+$\overline{\Gamma}^{\omega}_{d}$, $O^{\omega}_g$, import limits
+$\overline{M}^{\omega}_{x,t}$, and, if transmission in-service uncertainty
+is studied, interface limits $\overline{F}^{\omega}_k$. The scenario set can
+be enlarged by crossing weather severity with other uncertain drivers
+(large-load realization, transmission delay, retirements).
+
+\subsection{Two-stage formulation}
+The investment $\bm{x}$ is a here-and-now decision; the operating decisions
+$\bm{y}^{\omega}$ are wait-and-see decisions adapted to each scenario.
+\begin{equation}\label{eq:sto-first}
+\textbf{(STO)}\qquad
+\begin{aligned}
+\min_{\bm{x}} \quad & C^{\mathrm{inv}}(\bm{x}) + \kappa \sum_{\omega\in\Om} \pi_\omega\, Q(\bm{x},\omega)\\
+\text{s.t.}\quad & \eqref{eq:inv-max}\text{--}\eqref{eq:inv-bud},
+\end{aligned}
+\end{equation}
+where the recourse function $Q(\bm{x},\omega)$ is the optimal value of the
+scenario operating problem
+\begin{equation}\label{eq:sto-second}
+Q(\bm{x},\omega) \;=\; \min_{\bm{y}^{\omega}} \;\Big\{\, C^{\mathrm{op}}(\bm{y}^{\omega}) \;:\;
+\eqref{eq:bal}\text{--}\eqref{eq:ls}\ \text{written for scenario }\omega \,\Big\},
+\end{equation}
+that is, with all operating variables and uncertain parameters indexed by
+$\omega$.
+The unserved-demand and reserve-shortage variables guarantee relatively
+complete recourse: \eqref{eq:sto-second} is feasible for every $\bm{x}$ and
+$\omega$.
+
+\subsection{Deterministic equivalent}
+Written explicitly, \eqref{eq:sto-first}--\eqref{eq:sto-second} is the
+single linear program
+\begin{subequations}\label{eq:de}
+\begin{align}
+\min_{\bm{x},\,\{\bm{y}^{\omega}\}} \quad
+& \sum_{z\in\Z}\left(c^{P}_z x^{P}_z + c^{E}_z x^{E}_z\right) \notag\\
+& + \kappa \sum_{\omega\in\Om}\pi_\omega \sum_{t\in\T}\Delta\Bigg[
+ \sum_{g\in\G} c_g\, p^{\omega}_{g,t}
+ + \sum_{g\in\G^{\mathrm{DF}}} c^{\mathrm{oil}}_g\, p^{\mathrm{oil},\omega}_{g,t}
+ + \sum_{x\in\X} c^{\mathrm{imp}}_{x,t}\, m^{\omega}_{x,t} \notag\\
+& \hspace{9.5em} + c^{\mathrm{LS}}\sum_{z\in\Z} u^{\omega}_{z,t}
+ + c^{\mathrm{RS}}\sum_{a\in\mathcal{A}} s^{\omega}_{a,t}\Bigg] \label{eq:de-obj}
+\end{align}
+subject to the investment constraints \eqref{eq:inv-max}--\eqref{eq:inv-bud} and, for all $\omega\in\Om$:
+\begin{align}
+& \sum_{g\in\G_z} p^{\omega}_{g,t}
++ \sum_{g\in\G_z\cap\G^{\mathrm{DF}}} p^{\mathrm{oil},\omega}_{g,t}
++ \sum_{r\in\R_z} w^{\omega}_{r,t}
++ \sum_{x\in\X_z} m^{\omega}_{x,t}
++ \sum_{l:\,d(l)=z} f^{\omega}_{l,t} - \sum_{l:\,o(l)=z} f^{\omega}_{l,t} \notag\\
+& \qquad + q^{\dis,\omega}_{z,t} - q^{\ch,\omega}_{z,t} + u^{\omega}_{z,t}
+ = D^{\omega}_{z,t} + L^{\omega}_{z,t},
+ && \forall z,t, \label{eq:de-bal}\\
+& -\overline{F}^{-}_l \le f^{\omega}_{l,t} \le \overline{F}^{+}_l, \qquad
+  \sum_{l\in\Lset_k} f^{\omega}_{l,t} \le \overline{F}^{\omega}_k, \qquad
+  0 \le m^{\omega}_{x,t} \le \overline{M}^{\omega}_{x,t},
+ && \forall l,k,x,t, \label{eq:de-flow}\\
+& p^{\omega}_{g,t} + p^{\mathrm{oil},\omega}_{g,t} + \rho^{\omega}_{g,t} \le \alpha^{\omega}_{g,t}\,\overline{P}_g,
+ && \forall g,t, \label{eq:de-gmax}\\
+& -RD_g \le \left(p^{\omega}_{g,t}+p^{\mathrm{oil},\omega}_{g,t}\right) - \left(p^{\omega}_{g,t-1}+p^{\mathrm{oil},\omega}_{g,t-1}\right) \le RU_g,
+ && \forall g,\ t>1, \label{eq:de-ramp}\\
+& \sum_{t\in\T_d}\ \sum_{z\in\Z^{\mathrm{gas}}}\ \sum_{g\in\G_z\cap\G^{\mathrm{NG}}} h_g\, p^{\omega}_{g,t}\,\Delta \le \overline{\Gamma}^{\omega}_{d},
+ && \forall d, \label{eq:de-gas}\\
+& \sum_{t\in\T} h^{\mathrm{oil}}_g\, p^{\mathrm{oil},\omega}_{g,t}\,\Delta \le O^{\omega}_g,
+ && \forall g\in\G^{\mathrm{DF}}, \label{eq:de-oil}\\
+& 0 \le w^{\omega}_{r,t} \le \overline{W}^{\omega}_{r,t},
+ && \forall r,t, \label{eq:de-res}\\
+& q^{\ch,\omega}_{z,t} \le P^{0}_z + x^{P}_z, \qquad
+  q^{\dis,\omega}_{z,t} + \rho^{S,\omega}_{z,t} \le P^{0}_z + x^{P}_z,
+ && \forall z,t, \label{eq:de-esp}\\
+& e^{\omega}_{z,t} = e^{\omega}_{z,t-1} + \eta^{\ch} q^{\ch,\omega}_{z,t}\Delta - \frac{1}{\eta^{\dis}}\, q^{\dis,\omega}_{z,t}\Delta,
+ && \forall z,t, \label{eq:de-soc}\\
+& 0 \le e^{\omega}_{z,t} \le E^{0}_z + x^{E}_z, \qquad
+  \tau^{R}\rho^{S,\omega}_{z,t} \le \eta^{\dis} e^{\omega}_{z,t},
+ && \forall z,t, \label{eq:de-emax}\\
+& e^{\omega}_{z,0} = \sigma^{0}\left(E^{0}_z + x^{E}_z\right), \qquad
+  e^{\omega}_{z,T} \ge \sigma^{0}\left(E^{0}_z + x^{E}_z\right),
+ && \forall z, \label{eq:de-bc}\\
+& \sum_{z\in\Z_a}\left(\sum_{g\in\G_z}\rho^{\omega}_{g,t} + \rho^{S,\omega}_{z,t}\right) + s^{\omega}_{a,t} \ge R^{\mathrm{req}}_{a,t},
+ && \forall a,t, \label{eq:de-rsv}\\
+& 0 \le u^{\omega}_{z,t} \le D^{\omega}_{z,t} + L^{\omega}_{z,t},
+ && \forall z,t. \label{eq:de-ls}
+\end{align}
+\end{subequations}
+The first-stage variables $x^{P}_z$ and $x^{E}_z$ couple the scenarios
+through \eqref{eq:de-esp}, \eqref{eq:de-emax} and \eqref{eq:de-bc}; the
+deterministic model (DET) is recovered when $|\Om|=1$.
+
+\subsection{Risk-averse extension (optional)}
+Because extreme winters are low-probability, high-consequence events, the
+expected value can understate tail risk. A conditional value-at-risk (CVaR)
+term on the scenario operating cost can be added:
+\begin{equation}\label{eq:cvar}
+\begin{aligned}
+\min_{\bm{x},\,\{\bm{y}^{\omega}\},\,\zeta,\,\bm{\nu}} \quad
+& C^{\mathrm{inv}}(\bm{x})
+ + \kappa\Bigg[(1-\lambda)\sum_{\omega\in\Om}\pi_\omega\, C^{\mathrm{op}}(\bm{y}^{\omega})
+ + \lambda\Bigg(\zeta + \frac{1}{1-\beta}\sum_{\omega\in\Om}\pi_\omega\,\nu_\omega\Bigg)\Bigg]\\
+\text{s.t.}\quad
+& \nu_\omega \ge C^{\mathrm{op}}(\bm{y}^{\omega}) - \zeta, \quad \nu_\omega \ge 0, \qquad \forall \omega\in\Om,\\
+& \eqref{eq:inv-max}\text{--}\eqref{eq:inv-bud},\ \eqref{eq:de-bal}\text{--}\eqref{eq:de-ls},
+\end{aligned}
+\end{equation}
+with $\lambda\in[0,1]$ ($\lambda=0$ gives the risk-neutral model (STO)) and
+confidence level $\beta\in(0,1)$.
+
+\subsection{Evaluation metrics}
+\begin{itemize}[leftmargin=*]
+  \item Expected unserved energy:
+        $\mathrm{EUE} = \sum_{\omega}\pi_\omega\sum_{z,t} u^{\omega}_{z,t}\Delta$,
+        reported by zone and by scenario.
+  \item Value of the stochastic solution:
+        $\mathrm{VSS} = \mathrm{EEV} - \mathrm{RP}$, where $\mathrm{RP}$ is the
+        optimal value of (STO) and $\mathrm{EEV}$ is the expected cost of
+        operating all scenarios with the investment obtained from (DET)
+        solved on the expected (or baseline) scenario.
+  \item Comparison of the optimal zonal build with a build that only meets
+        the statewide target \eqref{eq:inv-tgt}, to quantify the value of
+        location and duration.
+\end{itemize}
+
+\end{document}

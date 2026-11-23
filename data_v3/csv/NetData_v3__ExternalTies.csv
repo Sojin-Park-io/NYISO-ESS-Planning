@@ -1,0 +1,14 @@
+if_i,if_min,if_max,from_zone,to_zone,type,in_model_default
+12,-800,800,NE,F,AC interface,0
+13,-800,600,NE,G,AC interface,0
+14,0,150,NE,D,AC interface,0
+15,-550,550,PJM,A,AC interface,0
+16,-500,900,PJM,C,AC interface,0
+17,-1000,1045,PJM,G,AC interface,0
+18,-1450,1650,IESO,A,AC interface,0
+19,-300,300,IESO,D,AC interface,0
+NE_CSC,0,330,NE,K,HVDC / VFT,0
+NE_NNC,-200,200,NE,K,HVDC / VFT,0
+PJM_Neptune,0,660,PJM,K,HVDC / VFT,0
+PJM_HTP,0,660,PJM,J,HVDC / VFT,0
+PJM_VFT,-315,315,PJM,J,HVDC / VFT,0

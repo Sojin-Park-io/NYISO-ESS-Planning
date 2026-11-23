@@ -1,0 +1,6 @@
+area,zones,firm_fuel_elections_gw,gas_oil_resources_gw,firm_share,source
+ROS (Zone F only),F,2.8,3.5,0.8,"NYSRC ICS Jan 2026: Firm Fuel Characteristic Elections, 2026-27 Capability Year"
+G-J locality excl. J,"G,H,I",3.2,4.8,0.67,"NYSRC ICS Jan 2026: Firm Fuel Characteristic Elections, 2026-27 Capability Year"
+NYC (Zone J),J,7.6,9.3,0.82,"NYSRC ICS Jan 2026: Firm Fuel Characteristic Elections, 2026-27 Capability Year"
+Long Island (Zone K),K,4.6,5.2,0.89,"NYSRC ICS Jan 2026: Firm Fuel Characteristic Elections, 2026-27 Capability Year"
+Total,F-K,18.3,22.8,0.8,"NYSRC ICS Jan 2026: Firm Fuel Characteristic Elections, 2026-27 Capability Year"

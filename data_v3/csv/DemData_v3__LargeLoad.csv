@@ -1,0 +1,12 @@
+zone,energy_gwh_2030,summer_mw_2030,winter_mw_2030_31,flexible_mw_2030,energy_gwh_2026,winter_mw_2026_27,source
+A,2940,440,440,240,1820,440,2026 Gold Book Table I-14 (already included in the baseline forecast)
+B,2700,411,411,0,60,11,2026 Gold Book Table I-14 (already included in the baseline forecast)
+C,1080,170,180,0,0,0,2026 Gold Book Table I-14 (already included in the baseline forecast)
+D,3310,435,435,435,1250,169,2026 Gold Book Table I-14 (already included in the baseline forecast)
+E,500,65,65,0,110,15,2026 Gold Book Table I-14 (already included in the baseline forecast)
+F,0,0,0,0,0,0,2026 Gold Book Table I-14 (already included in the baseline forecast)
+G,1720,241,241,0,400,72,2026 Gold Book Table I-14 (already included in the baseline forecast)
+H,0,0,0,0,0,0,2026 Gold Book Table I-14 (already included in the baseline forecast)
+I,0,0,0,0,0,0,2026 Gold Book Table I-14 (already included in the baseline forecast)
+J,0,0,0,0,0,0,2026 Gold Book Table I-14 (already included in the baseline forecast)
+K,530,69,136,0,0,0,2026 Gold Book Table I-14 (already included in the baseline forecast)

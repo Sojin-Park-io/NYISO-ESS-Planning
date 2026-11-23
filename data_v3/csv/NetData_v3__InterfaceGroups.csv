@@ -1,0 +1,5 @@
+group_id,name,limit_mw,L01,L02,L03,L04,L05,L06,L07,L08,L09,L10,L11,L12,source
+IG1,Central East + Marcy Group,5590,0,0,0,0,1,1,0,0,0,0,0,0,IRM 2026-27 Table A.12 (top step)
+IG2,UPNY-SENY,7150,0,0,0,0,0,1,1,0,0,0,0,0,IRM 2026-27 Table A.12
+IG3,Zone K export to I/J,1598,0,0,0,0,0,0,0,0,0,0,-1,-1,IRM 2026-27 Table A.12
+IG4,Zone A export,2500,1,0,0,0,0,0,0,0,0,0,0,0,IRM 2026-27 Table A.12

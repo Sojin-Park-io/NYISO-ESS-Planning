@@ -1,0 +1,16 @@
+# raw downloads (Gold Book PDF, EIA/NOAA csv): keep locally in data_raw/, not in git
+data_raw/*
+!data_raw/.gitkeep
+!data_raw/README.md
+ext/
+*.zip
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.DS_Store
+~$*.xlsx
+# solver / model outputs
+results/
+*.log
+*.lp
+*.mps
