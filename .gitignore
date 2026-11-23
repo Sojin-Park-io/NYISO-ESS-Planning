@@ -4,6 +4,7 @@ data_raw/**/*.txt
 # full upstream clones (only the files we use are copied into data_raw/ext)
 /ext/
 *.zip
+!data_raw/**/*.zip
 __pycache__/
 *.pyc
 .ipynb_checkpoints/
