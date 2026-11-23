@@ -5,6 +5,7 @@
 | `config.py` | all run settings (`DEFAULTS`). Values marked [A] are assumptions the team still has to agree. |
 | `inputs.py` | reads `data_v3` and builds the arrays (zones x hours, generators x hours, ...) |
 | `deterministic.py` | Step 1: deterministic siting and sizing for one scenario over 8760 hours |
+| `plot_siting.py` | NYISO zonal map of the result (new MW, duration, MWh per zone; congested links). Runs automatically after every solve |
 
 Representative generators come from `data_v3/GenAgg_v3.xlsx`, built by
 `python scripts/aggregate_generators.py` (zone x unit type x fuel class, split into cost blocks).
@@ -31,7 +32,25 @@ X, sol, info, out_dir = run(dict(DEFAULTS, scenario="S3", n_max_sites=4))
 ```
 
 Each run writes `results/DET_<scenario>_<tag>_<time>/` (git-ignored):
-`summary.txt` (costs, siting, checks), `siting.csv`, `zone_hourly.csv.gz`, `gen_hourly.csv.gz`, `line_flow.csv.gz`, `run.json`.
+`summary.txt` (costs, siting, checks), `siting.csv`, `line_util.csv`, `zone_hourly.csv.gz`, `gen_hourly.csv.gz`,
+`line_flow.csv.gz`, `run.json`, and the map `siting_map.png` / `.pdf`.
+
+## Siting map
+
+Drawn automatically at the end of every run (`siting_map.png` / `.pdf` in the run folder). To redraw or compare runs:
+
+```bash
+python -m model.plot_siting results/DET_S4_...                                   # one run -> <run>/siting_map.png
+python -m model.plot_siting results/DET_S1_... results/DET_S2_... results/DET_S3_... results/DET_S4_... --out results/compare.png
+python -m model.plot_siting results/DET_S4_... --style schematic                 # box diagram instead of the map
+```
+
+- Base map: NYISO zones A-K from `data_raw/gis/nyiso_zones_approx.geojson`. NYISO publishes no zone boundary file,
+  so `scripts/build_zone_map.py` merges county outlines by zone (borders approximate; display only).
+- Bubble area = new power (MW, same scale in every panel), colour = duration (2-10 h), label = MW | h | MWh.
+  Small downstate zones (H, I, J, K) and B get a callout with a leader line.
+- Grey note = policy goal and existing storage. Links: width = limit; orange = at >= 95 % of the limit in >= 10 % of
+  hours (listed bottom left with that share).
 
 ## What the deterministic model contains
 

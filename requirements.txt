@@ -1,3 +1,5 @@
 pandas>=2.0
 numpy>=1.24
 openpyxl>=3.1
+matplotlib>=3.7
+# shapely is only needed to rebuild data_raw/gis/nyiso_zones_approx.geojson (scripts/build_zone_map.py)

@@ -192,7 +192,7 @@ def report(X, sol, info, cfg, out_dir):
     rows = []
     for k, z in enumerate(Zn):
         rows.append(dict(zone=z, built=int(v[k]), power_mw=round(xP[k], 1), energy_mwh=round(xE[k], 1),
-                         duration_h=round(xE[k] / xP[k], 2) if xP[k] > 1e-6 else 0.0, existing_battery_mw=X.bat_p0[k],
+                         duration_h=round(xE[k] / xP[k], 2) if xP[k] > 1e-6 else 0.0, existing_battery_mw=X.bat_p0[k], existing_ps_mw=X.ps_p[k],
                          x_max_mw=X.x_max[k], goal_mw=X.goal_zone[k]))
     sit = pd.DataFrame(rows)
     out(sit[sit.built == 1].to_string(index=False) if sit.built.sum() else "  none")
@@ -223,6 +223,9 @@ def report(X, sol, info, cfg, out_dir):
         gas_out = X.fuel_gas_gen @ p[:, X.fuel_hours]
         out(f"  winter fuel limit: {len(X.fuel_hours)} h, gas limit binding in {int((gas_out > X.fuel_gas_cap - 1).sum())} h")
     lu = np.maximum(f / np.maximum(X.f_fwd, 1e-6), -f / np.maximum(X.f_rev, 1e-6))
+    lut = pd.DataFrame(dict(line_id=X.lines.index, from_zone=X.lines.from_zone.values, to_zone=X.lines.to_zone.values,
+                            limit_fwd_mw=X.f_fwd.max(1), limit_rev_mw=X.f_rev.max(1),
+                            share_hours_ge95=(lu >= 0.95).mean(1).round(4), max_util=lu.max(1).round(4)))
     out("  lines at >= 95% of limit (share of hours): " +
         ", ".join(f"{lid} {s:.0%}" for lid, s in zip(X.lines.index, (lu >= 0.95).mean(1)) if s > 0.01))
     out("\nnotes: " + "; ".join(X.notes))
@@ -232,6 +235,7 @@ def report(X, sol, info, cfg, out_dir):
     with open(os.path.join(out_dir, "summary.txt"), "w") as fh:
         fh.write(text + "\n")
     sit.to_csv(os.path.join(out_dir, "siting.csv"), index=False)
+    lut.to_csv(os.path.join(out_dir, "line_util.csv"), index=False)
     zh = {"timestamp": X.ts}
     for k, z in enumerate(Zn):
         zh[f"{z}_demand"] = X.demand[k]; zh[f"{z}_shed"] = shed[k]; zh[f"{z}_re_used"] = w[k]
@@ -262,6 +266,11 @@ def run(cfg):
     print(f"model: {m.NumVars:,} variables ({m.NumBinVars} binary), {m.NumConstrs:,} constraints, built in {time.time() - t0:.0f} s")
     sol, info = solve(m, V, cfg, out_dir)
     report(X, sol, info, cfg, out_dir)
+    try:                                          # siting map is drawn for every run (model/plot_siting.py)
+        from model.plot_siting import plot_siting
+        print("map:", plot_siting(out_dir))
+    except Exception as exc:                      # a plotting problem must not lose the solved run
+        print(f"[plot_siting] skipped: {exc!r}")
     print(f"\nresults in {out_dir}")
     return X, sol, info, out_dir
 
