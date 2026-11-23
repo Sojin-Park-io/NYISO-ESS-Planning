@@ -11,9 +11,9 @@ with winter-storm scenarios. No imports.
 | `data_v3/csv/` | the same sheets as csv, `<Book>_v3__<Sheet>.csv` (diff-friendly) |
 | `data_gb26_parsed/` | tables parsed from the 2026 Gold Book (units, Table IV-1a, IV-7, III-3a/b) |
 | `load_data.py` | `load_all("data_v3")`, `fleet_2030`, `network_2030`, `winter_scenario`, `scenario_set` |
-| `scripts/` | `build_data_v3.py` (rebuilds `data_v3/` from `data_raw/`), `parse_gb26*.py` (Gold Book PDF -> csv) |
+| `scripts/` | `build_data_v3.py` (rebuilds `data_v3/` from `data_raw/`), `parse_gb26*.py` (Gold Book PDF -> csv), `aggregate_generators.py` (representative generators -> `data_v3/GenAgg_v3.xlsx`) |
 | `docs/` | model formulation (`nyiso_storage_planning.tex` / `.pdf`) |
-| `model/` | optimisation code (deterministic, then two-stage stochastic) |
+| `model/` | optimisation code: `deterministic.py` (Step 1). See `model/README.md` |
 | `data_raw/` | original sources (Gold Book PDF, NYgrid files) and `SOURCES.md`, the register of every source and link |
 
 `DataSources_v3.xlsx` lists the source of every sheet and column; sheet `ModelDataCheck` lists which
