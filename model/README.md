@@ -1,0 +1,68 @@
+# model/ — planning models
+
+| file | what |
+|---|---|
+| `config.py` | all run settings (`DEFAULTS`). Values marked [A] are assumptions the team still has to agree. |
+| `inputs.py` | reads `data_v3` and builds the arrays (zones x hours, generators x hours, ...) |
+| `deterministic.py` | Step 1: deterministic siting and sizing for one scenario over 8760 hours |
+
+Representative generators come from `data_v3/GenAgg_v3.xlsx`, built by
+`python scripts/aggregate_generators.py` (zone x unit type x fuel class, split into cost blocks).
+Re-run it whenever GenData changes.
+
+## Run
+
+```bash
+pip install -r requirements.txt gurobipy           # Gurobi needs a licence (academic licences are free)
+python -m model.deterministic                      # S1, full year, Gurobi
+python -m model.deterministic --scenario S4        # another winter scenario
+python -m model.deterministic --horizon 2030-01-20 14   # quick two-week test
+python -m model.deterministic --solver highs       # no Gurobi licence (pip install highspy); slower
+python -m model.deterministic --no-new-storage     # baseline without new storage
+python -m model.deterministic --exclude-zones J    # counterfactual: no new storage in J
+```
+
+Or from Python / Spyder:
+
+```python
+from model.config import DEFAULTS
+from model.deterministic import run
+X, sol, info, out_dir = run(dict(DEFAULTS, scenario="S3", n_max_sites=4))
+```
+
+Each run writes `results/DET_<scenario>_<tag>_<time>/` (git-ignored):
+`summary.txt` (costs, siting, checks), `siting.csv`, `zone_hourly.csv.gz`, `gen_hourly.csv.gz`, `line_flow.csv.gz`, `run.json`.
+
+## What the deterministic model contains
+
+First stage (MILP): `v_z` binary siting, `xP_z`, `xE_z` Li-ion power and energy per zone
+
+- `x_min * v_z <= xP_z <= x_max_z * v_z`, `tau_min * xP_z <= xE_z <= tau_max * xP_z`
+- optional: number of sites, statewide goal (3 GW, existing batteries count), zonal goals (J 500 MW, K 750 MW)
+- cost: `C_fix_z * v_z + c_P * xP_z + c_E * xE_z` (annualised, ESSData `ESS_cost_model`)
+
+Operation (LP, every hour of the year)
+
+- zonal balance: generation + renewables + line inflow - outflow + storage discharge - charge + shed = demand
+- representative generators up to their seasonal capability (winter Nov-Apr / summer May-Oct); dual-fuel units
+  split their output into gas and oil (oil at the higher oil cost)
+- line limits by direction and season; interface groups (Central East + Marcy, UPNY-SENY, Zone A export, Zone K export)
+- winter fuel availability (Dec-Feb, zones F-K): when NYCA load is above 96.25% of the baseline winter peak, gas output
+  and gas + oil output are capped by the IRM 2027-28 tier (GenData `FuelAvailability`)
+- renewables (`REData RE_2030`) can be curtailed at no cost
+- batteries (existing + new, round trip 85%) and existing pumped storage (75%, 10 h), cyclic SOC
+- load shedding at VOLL (10,000 $/MWh)
+
+Not included (by decision): operating reserves, unit commitment / minimum output / ramps, imports, temperature.
+
+## Checks printed after every run
+
+objective recomputed from the solution, zones at > 80% of `x_max` (siting limit may bind), hours with
+simultaneous charge and discharge, zonal balance residual, hours where the fuel limit binds, line utilisation.
+
+## Open assumptions to decide (config.py)
+
+- `site_fixed_cost_usd_per_yr` (now 0: the siting binaries only act through `x_min`).
+  Grid connection is already inside `c_P`, so `C_fix` should hold land / permitting only.
+- `x_max_rule` (now max(2 x queue MW, 500 MW) per zone).
+- generator costs use winter fuel prices all year.
