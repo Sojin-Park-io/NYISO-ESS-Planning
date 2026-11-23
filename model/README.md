@@ -37,16 +37,20 @@ Each run writes `results/DET_<scenario>_<tag>_<time>/` (git-ignored):
 
 ## Siting map
 
-Drawn automatically at the end of every run. To redraw or compare runs:
+Drawn automatically at the end of every run (`siting_map.png` / `.pdf` in the run folder). To redraw or compare runs:
 
 ```bash
 python -m model.plot_siting results/DET_S4_...                                   # one run -> <run>/siting_map.png
 python -m model.plot_siting results/DET_S1_... results/DET_S2_... results/DET_S3_... results/DET_S4_... --out results/compare.png
+python -m model.plot_siting results/DET_S4_... --style schematic                 # box diagram instead of the map
 ```
 
-Schematic zone layout (not to scale). Bubble area = new power (MW, same scale in every panel), colour = duration
-(2-10 h), label = MW | h | MWh. Grey note in each zone box = policy goal and existing storage. Orange links = at
->= 95 % of their limit in >= 10 % of hours, labelled with that share.
+- Base map: NYISO zones A-K from `data_raw/gis/nyiso_zones_approx.geojson`. NYISO publishes no zone boundary file,
+  so `scripts/build_zone_map.py` merges county outlines by zone (borders approximate; display only).
+- Bubble area = new power (MW, same scale in every panel), colour = duration (2-10 h), label = MW | h | MWh.
+  Small downstate zones (H, I, J, K) and B get a callout with a leader line.
+- Grey note = policy goal and existing storage. Links: width = limit; orange = at >= 95 % of the limit in >= 10 % of
+  hours (listed bottom left with that share).
 
 ## What the deterministic model contains
 
