@@ -1,7 +1,0 @@
-technology,energy_capacity_usd_per_kwh,pcs_usd_per_kw,bop_usd_per_kw,construction_usd_per_kwh,replacement_usd_per_kwh,fixed_om_usd_per_kw_yr,variable_om_usd_per_mwh,duration_min_h,duration_max_h,round_trip_eff,discharge_eff,max_dod,self_discharge_pct_per_day,lifetime_years
-NaSB,465,211,95,127,199.8,3.96,1.98,2,8,0.75,0.85,0.9,0.05,13
-LiB,189,211,95,96,409.59,7.59,2.31,2,8,0.85,0.85,0.8,0.2,10
-LAB,220,211,95,167,190.92,3.74,0.407,2,8,0.72,0.85,0.65,0.08,3
-ZEBRA,482,211,95,110,202.02,6.05,0.66,2,8,0.83,0.85,0.9,0.3,12
-ZnBrB,192,211,95,164,216.45,4.73,0.66,2,10,0.72,0.78,1.0,0.0,10
-VRFB,393,211,95,180,144.3,9.35,0.99,2,12,0.7,0.7,1.0,0.15,15

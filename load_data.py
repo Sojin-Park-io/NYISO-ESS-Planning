@@ -9,6 +9,7 @@ load_data.py -- read the NYISO zonal planning data into pandas.
     dem30    = D["DemData"]["Demand_2030"]    # index = timestamp, columns A..K (+ NYCA)
     re30     = D["REData"]["RE_2030"]
     goals    = D["GoalData"]["Goals"]
+    esscost  = D["ESSData"]["ESS_cost_model"]  # annualised Li-ion c^P, c^E (Moderate / Advanced / Conservative)
 
     fleet = fleet_2030(D)                     # existing units minus confirmed retirements, plus NewGen
     week  = dem30.loc["2030-01-20":"2030-01-26", ZONES]   # a winter week as an (hours x zones) array
@@ -20,7 +21,7 @@ import numpy as np
 import pandas as pd
 
 ZONES = list("ABCDEFGHIJK")
-BOOKS = ["GenData", "NetData", "DemData", "REData", "GoalData"]
+BOOKS = ["GenData", "NetData", "DemData", "REData", "GoalData", "ESSData"]
 INDEX = {"GenData": "gen_id", "Retiring": "gen_id", "NewGen": "gen_id", "Lines": "line_id", "NewLines": "line_id",
          "InterfaceGroups": "group_id", "InterfaceGroups_New": "group_id", "Targets2030": "zone", "Scaling": "zone"}
 

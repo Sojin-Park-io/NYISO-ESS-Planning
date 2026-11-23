@@ -27,6 +27,8 @@ Accessed dates are when the file was retrieved for this project.
 | S08 | `.../grid/branch_prop.csv`, `if_lims_prop.csv`, `dcline_prop.csv` | same repo | same | MIT | NetData Lines (gaps), Branch57, ExternalTies |
 | S09 | `.../from_nyiso/loadHourly_2021.csv` | same repo (NYISO integrated hourly zonal load, 2021) | same | MIT | DemData Demand_current, Demand_2030 shape |
 | S10 | `.../from_nyiso/fuelmixHourly_2021.csv`, `hydroGenMonthly_2021.csv`, `thermal/2024_nyca_nonthermal.xlsx` | same repo | same | MIT | REData CF_profiles (wind, hydro shapes) |
+| S12 | `nrel/2025_v2_Workbook_11-11-2026.xlsx` | NREL, *2025 Annual Technology Baseline (ATB)*, v2 workbook, https://data.openei.org/submissions/8759 | v2, 2026-11-11; accessed 2026-11-23 | public NREL dataset on OEDI | ESSData ESS_cost_LiB_ATB (sheet `Utility-Scale Battery - R&D`, rows CAPEX, Overnight Capital Cost, Fixed O&M, Variable O&M, Grid Connection Costs, Round-Trip Efficiency; year 2030; 2-10 h; three scenarios) and ESS_cost_model |
+| S13 | `nrel/Cole-2025-Cost-Projections-Utility-Scale-Battery-Storage-2025-Update.pdf` | Cole, Ramasamy, Turan (2025), *Cost Projections for Utility-Scale Battery Storage: 2025 Update*, NREL/TP-6A40-93281, https://docs.nrel.gov/docs/fy25osti/93281.pdf | June 2025; accessed 2026-11-23 | NREL public report | ESSData ESS_cost_model: lifetime 15 yr, FOM = 4% of capacity cost incl. augmentation (no replacement), round-trip efficiency 85% (p.12) |
 | S11 | `derived/nygrid_thermalGenHourly_2021_totals.csv` | Column totals of `Data/thermalGenHourly_2021.csv` in https://github.com/AndersonEnergyLab-Cornell/NYgrid | commit `47698b6` (2022-05-31) | upstream has no licence file, so only the two totals are stored (see L01) | GoalData carbon rows (2021 fossil heat input and generation) |
 
 The NYgrid-python files keep their upstream folder layout so `scripts/build_data_v3.py` can read
@@ -59,7 +61,7 @@ GenData columns that are **assumptions**, not taken from a document: `vom_usd_pe
 | NetData / DemData / REData / GoalData | 2026 Gold Book | S01 | tables listed in each sheet's `source` column |
 | DemData | NYISO hourly zonal load 2021 | S09 | |
 | REData | NYISO 2025-2044 System & Resource Outlook, Fig. 6 | to find | Capacity `firm_2030` |
-| REData / GoalData | Ahmadi et al. (2025), *Applied Energy* 401:126706, Tables 4-5, https://doi.org/10.1016/j.apenergy.2025.126706 | link only (publisher copyright) | Capacity `clcpa_2030_paper`, ESS_cost |
+| REData / ESSData | Ahmadi et al. (2025), *Applied Energy* 401:126706, Tables 4-5, https://doi.org/10.1016/j.apenergy.2025.126706 | link only (publisher copyright) | Capacity `clcpa_2030_paper`, ESS_cost_ref |
 | GoalData | NY Public Service Law s.74; PSC Orders in Case 18-E-0130 (2018-12-13, 2024-06-20, 2025-02-13, 2025-03-21) | to find | storage_goal rows |
 | GoalData | NYCEDC press release 2024-05-16; NYLCV/NYSEIA recommendations Dec 2025; LIPA IRP 2024 | to find | storage_goal rows (NYC, LIPA) |
 | GoalData | NYISO Locational Reserve Requirements | to find | reserve rows |

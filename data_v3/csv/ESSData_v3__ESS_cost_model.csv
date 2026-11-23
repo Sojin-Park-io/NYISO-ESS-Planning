@@ -1,0 +1,18 @@
+item,Moderate,Advanced,Conservative,unit,note
+capex_E (energy component),192.353688,127.696897,236.431819,$/kWh,slope of CAPEX($/kW) vs duration
+capex_P (power component),459.195224,430.458872,478.785504,$/kW,intercept of CAPEX($/kW) vs duration
+FOM_E,7.441952,4.940452,9.147286,$/kWh-yr,slope of FOM($/kW-yr) vs duration
+FOM_P,13.600956,12.489179,14.358883,$/kW-yr,intercept of FOM($/kW-yr) vs duration
+discount rate r (real),0.07,0.07,0.07,1/yr,assumption; same as GoalData Goals economics discount_rate_real
+investment tax credit,0.3,0.3,0.3,fraction,"assumption; IRC s.48E base rate, GoalData Goals itc_48e_storage_rate"
+lifetime n,15.0,15.0,15.0,yr,NREL 2025 Update p.12: 15 years
+CRF,0.109795,0.109795,0.109795,1/yr,r(1+r)^n / ((1+r)^n - 1)
+c^P annualised power cost,48.892973,45.572628,51.156535,$/kW-yr,CRF x (1-ITC) x capex_P + FOM_P
+c^E annualised energy cost,22.225533,14.754755,27.318546,$/kWh-yr,CRF x (1-ITC) x capex_E + FOM_E
+c^P (model units),48892.973466,45572.627921,51156.535064,$/MW-yr,used in the objective
+c^E (model units),22225.532555,14754.755079,27318.54615,$/MWh-yr,used in the objective
+round-trip efficiency,0.85,0.85,0.85,fraction,ATB (all durations)
+variable O&M,0.0,0.0,0.0,$/MWh,"ATB: zero, all O&M is in FOM"
+duration range tau_min,2.0,2.0,2.0,h,range covered by the ATB data
+duration range tau_max,10.0,10.0,10.0,h,range covered by the ATB data
+cost year,2023.0,2023.0,2023.0,USD,ATB dollar year
