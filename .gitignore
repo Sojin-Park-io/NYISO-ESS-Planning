@@ -1,8 +1,8 @@
-# raw downloads (Gold Book PDF, EIA/NOAA csv): keep locally in data_raw/, not in git
-data_raw/*
-!data_raw/.gitkeep
-!data_raw/README.md
-ext/
+# raw sources ARE tracked in data_raw/ (see data_raw/SOURCES.md). Keep personal scratch files out:
+data_raw/local/
+data_raw/**/*.txt
+# full upstream clones (only the files we use are copied into data_raw/ext)
+/ext/
 *.zip
 __pycache__/
 *.pyc
@@ -14,3 +14,4 @@ results/
 *.log
 *.lp
 *.mps
+data_raw/ext/AndersonEnergyLab-Cornell_NYgrid/

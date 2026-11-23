@@ -15,8 +15,9 @@ import pandas as pd
 
 ZONES = list("ABCDEFGHIJK")
 ap = argparse.ArgumentParser()
-ap.add_argument("--src", required=True)
-ap.add_argument("--out", required=True)
+ap.add_argument("--src", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data_raw", "ext"),
+                help="folder holding the NYgrid repos (default: data_raw/ext)")
+ap.add_argument("--out", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data_v3"))
 ap.add_argument("--gb26", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data_gb26_parsed"),
                 help="folder with gb26_*.csv produced by parse_gb26*.py from the 2026 Gold Book PDF")
 args = ap.parse_args()
@@ -543,9 +544,15 @@ re_30q = re_hourly(queue, ts30)
 cf_out = CF.reset_index(drop=True); cf_out.insert(0, "timestamp", dem.index); cf_out.insert(0, "hour", range(1, 8761))
 
 # ------------------------------------------------------------------ GoalData
-tg = pd.read_csv(os.path.join(NYG, f"thermalGenHourly_{BASE_YEAR}.csv"), usecols=["hourlyGen", "hourlyHeatInput"])
-co2_base = tg.hourlyHeatInput.sum() * CO2_EF["NG"] / 1e6       # Mt, all heat input treated as gas
-foss_twh = tg.hourlyGen.sum() / 1e6
+_tg_file = os.path.join(NYG, f"thermalGenHourly_{BASE_YEAR}.csv")
+if os.path.exists(_tg_file):    # full 55 MB file (not in the repo: no licence, too large)
+    tg = pd.read_csv(_tg_file, usecols=["hourlyGen", "hourlyHeatInput"])
+    _heat, _gen = tg.hourlyHeatInput.sum(), tg.hourlyGen.sum()
+else:                           # column totals saved in data_raw/derived
+    _t = pd.read_csv(os.path.join(args.src, "..", "derived", f"nygrid_thermalGenHourly_{BASE_YEAR}_totals.csv")).iloc[0]
+    _heat, _gen = _t.hourlyHeatInput_sum_mmbtu, _t.hourlyGen_sum_mwh
+co2_base = _heat * CO2_EF["NG"] / 1e6       # Mt, all heat input treated as gas
+foss_twh = _gen / 1e6
 E30 = T2030.energy_gwh_2030.sum() / 1e3                          # TWh
 nuc_twh = float((gen.loc[gen.fuel_primary == "UR", "pmax_winter_mw"].sum()) * 8760 * 0.92 / 1e6)
 rate = co2_base / foss_twh                                       # t/MWh fleet average
