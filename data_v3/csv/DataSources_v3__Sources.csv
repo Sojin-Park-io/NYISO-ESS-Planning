@@ -28,8 +28,10 @@ REData,Capacity,2030 capacity (firm_2030),NYISO 2025-2044 Outlook Fig. 6 Base Ca
 REData,Capacity,2030 capacity (clcpa_2030_paper),"Ahmadi et al. 2025, Applied Energy 401:126706, Table 5",verified,CLCPA-aligned build; much larger than firm projects
 REData,RE_current / RE_2030 / RE_2030_CLCPA,hourly zonal RE MW,computed,derived,sum over tech of capacity x CF
 GoalData,Goals,targets and limits,see source column per row,per row,"status column: V verified, A assumption, missing"
-GoalData,ESS_existing,existing storage by unit,2026 Gold Book Tables III-2a/III-2b,verified,"energy uses assumed durations (10 h pumped, 4 h battery)"
-GoalData,ESS_cost,battery cost and technical data,Ahmadi et al. 2025 Table 4 (PNNL 2030 projections),verified,
+ESSData,ESS_existing,existing storage by unit,2026 Gold Book Tables III-2a/III-2b,verified,"energy uses assumed durations (10 h pumped, 4 h battery)"
+ESSData,ESS_cost_ref,"battery cost and technical data, 6 technologies",Ahmadi et al. 2025 Table 4 (PNNL 2030 projections),verified,reference only
+ESSData,ESS_cost_LiB_ATB,"Li-ion CAPEX, FOM, efficiency by duration (2-10 h), 2030","NREL 2025 ATB v2 workbook, sheet Utility-Scale Battery - R&D",verified,2023 USD; Moderate is the base case
+ESSData,ESS_cost_model,"annualised c^P, c^E","computed from ESS_cost_LiB_ATB; lifetime NREL 2025 Update; r, ITC assumptions",derived,Excel formulas
 DemData,LargeLoad,zonal large-load forecast 2030 (+ flexible MW),2026 Gold Book Table I-14,verified,"part of the baseline, not additional"
 DemData,LargeLoadQueue,load interconnection requests,2026 Gold Book Table IV-7,verified,for a high-load scenario; flag shows which are in the forecast
 DemData,WinterScenarios,winter peak by weather percentile,"2026 Gold Book Tables I-3b, I-7c/d/f",verified peaks / assumed probabilities,4 scenarios for the stochastic model
@@ -39,6 +41,6 @@ GenData,FuelAvailability,winter fuel availability tiers (zones F-K),NYSRC ICS Ja
 GenData,FirmFuel,firm fuel elections by locality,NYSRC ICS Jan 2026,verified,
 GenData,NonMarket,non-market generators (load modifiers),2026 Gold Book Table III-2b,verified,not dispatched: their output is already netted from load
 REData,Capacity / RE_2030_queue,goldbook_queue_2029 scenario,2026 Gold Book Table IV-1a wind/solar with COD <= 2029,verified list / upper bound,assumes every listed project is built
-GoalData,ESS_planned,proposed storage with COD <= 2029,2026 Gold Book Table IV-1a; STRP report 2026-04-15,verified,
+ESSData,ESS_planned,proposed storage with COD <= 2029,2026 Gold Book Table IV-1a; STRP report 2026-04-15,verified,
 GoalData,Goals (storage_goal),ESS installation goals,PSL s.74; PSC Orders 2018/2024/2025; NYCEDC; LIPA IRP,per row,contracted / awarded MW removed on purpose
 GoalData,Goals (reserve),locational operating reserves,NYISO Locational Reserve Requirements,verified,

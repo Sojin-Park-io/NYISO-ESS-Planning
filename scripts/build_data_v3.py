@@ -653,6 +653,46 @@ esscost = pd.DataFrame({
     "duration_min_h": [2] * 6, "duration_max_h": [8, 8, 8, 8, 10, 12], "round_trip_eff": [0.75, 0.85, 0.72, 0.83, 0.72, 0.70],
     "discharge_eff": [0.85, 0.85, 0.85, 0.85, 0.78, 0.70], "max_dod": [0.9, 0.8, 0.65, 0.9, 1.0, 1.0],
     "self_discharge_pct_per_day": [0.05, 0.2, 0.08, 0.3, 0.0, 0.15], "lifetime_years": [13, 10, 3, 12, 10, 15]})
+esscost["source"] = "Ahmadi et al. 2025 Table 4 (PNNL 2030 projections); reference only, the model uses ESS_cost_LiB_ATB"
+
+# --- Li-ion cost by duration: NREL 2025 ATB v2 workbook, sheet 'Utility-Scale Battery - R&D'  [V]
+#     rows: metric (col D label, carried down) x 'Utility-Scale Battery Storage - <d>Hr' (col E) x scenario (col G); years from col H (2023)
+import openpyxl
+ATB_FILE = os.path.join(args.src, "..", "nrel", "2025_v2_Workbook_11-11-2026.xlsx")
+ATB_YEAR, ATB_YEAR0 = 2030, 2023
+_ws = openpyxl.load_workbook(ATB_FILE, read_only=True, data_only=True)["Utility-Scale Battery - R&D"]
+_rows = list(_ws.iter_rows(values_only=True))
+ATB_METRIC = {"CAPEX ($/kW)": "capex_usd_per_kw", "Overnight Capital Cost ($/kW)": "occ_usd_per_kw",
+              "Fixed Operation and Maintenance Expenses": "fom_usd_per_kw_yr", "Grid Connection Costs (GCC) ($/kW)": "gcc_usd_per_kw",
+              "Round-Trip Efficiency": "round_trip_eff", "Variable Operation and Maintenance Expenses ($/MWh)": "vom_usd_per_mwh"}
+_lab, _rec = None, []
+for r in _rows:
+    if r[3] is not None and str(r[3]).strip():
+        _lab = str(r[3]).strip()
+    m = next((v for k, v in ATB_METRIC.items() if _lab and _lab.startswith(k)), None)
+    if m and r[4] and str(r[4]).startswith("Utility-Scale Battery Storage - ") and r[6] in ("Advanced", "Moderate", "Conservative"):
+        dur = int(str(r[4]).split("-")[-1].strip().replace("Hr", ""))
+        _rec.append(dict(metric=m, duration_h=dur, scenario=r[6], value=float(r[7 + ATB_YEAR - ATB_YEAR0])))
+atb = (pd.DataFrame(_rec).pivot_table(index=["scenario", "duration_h"], columns="metric", values="value").reset_index())
+atb["scenario"] = pd.Categorical(atb.scenario, ["Moderate", "Advanced", "Conservative"]); atb = atb.sort_values(["scenario", "duration_h"])
+atb.insert(0, "year", ATB_YEAR)
+atb["capex_usd_per_kwh"] = (atb.capex_usd_per_kw / atb.duration_h).round(2)
+atb["dollar_year"] = 2023
+atb["source"] = "NREL 2025 ATB v2 workbook (2025_v2_Workbook_11-11-2026.xlsx), sheet 'Utility-Scale Battery - R&D', R&D financial case"
+atb = atb[["year", "scenario", "duration_h", "capex_usd_per_kw", "capex_usd_per_kwh", "occ_usd_per_kw", "gcc_usd_per_kw",
+           "fom_usd_per_kw_yr", "vom_usd_per_mwh", "round_trip_eff", "dollar_year", "source"]].reset_index(drop=True)
+assert len(atb) == 15 and atb.isna().sum().sum() == 0
+# the ATB cost is linear in duration: cost($/kW) = capex_E($/kWh) * duration + capex_P($/kW). Fit and check per scenario.
+ESS_LIFE, ESS_R, ESS_ITC = 15, 0.07, 0.30          # NREL 2025 Update p.12 (15 yr); r and ITC = GoalData economics rows [A]
+CRF = ESS_R * (1 + ESS_R) ** ESS_LIFE / ((1 + ESS_R) ** ESS_LIFE - 1)
+fit = []
+for sc, d in atb.groupby("scenario", observed=True):
+    kE, kP = np.polyfit(d.duration_h, d.capex_usd_per_kw, 1); fE, fP = np.polyfit(d.duration_h, d.fom_usd_per_kw_yr, 1)
+    err = float((np.abs(kP + kE * d.duration_h - d.capex_usd_per_kw) / d.capex_usd_per_kw).max())
+    assert err < 1e-3, (sc, err)
+    fit.append(dict(scenario=sc, capex_E=kE, capex_P=kP, fom_E=fE, fom_P=fP, max_fit_err=err,
+                    cP=CRF * (1 - ESS_ITC) * kP + fP, cE=CRF * (1 - ESS_ITC) * kE + fE))
+fit = pd.DataFrame(fit).set_index("scenario")
 
 # ------------------------------------------------------------------ source register
 R1, R2 = "NYgrid-python (github.com/boyuan276/NYgrid-python)", "NYgrid (github.com/AndersonEnergyLab-Cornell/NYgrid)"
@@ -685,8 +725,10 @@ src("REData", "Capacity", "2030 capacity (firm_2030)", "NYISO 2025-2044 Outlook 
 src("REData", "Capacity", "2030 capacity (clcpa_2030_paper)", "Ahmadi et al. 2025, Applied Energy 401:126706, Table 5", "verified", "CLCPA-aligned build; much larger than firm projects")
 src("REData", "RE_current / RE_2030 / RE_2030_CLCPA", "hourly zonal RE MW", "computed", "derived", "sum over tech of capacity x CF")
 src("GoalData", "Goals", "targets and limits", "see source column per row", "per row", "status column: V verified, A assumption, missing")
-src("GoalData", "ESS_existing", "existing storage by unit", "2026 Gold Book Tables III-2a/III-2b", "verified", "energy uses assumed durations (10 h pumped, 4 h battery)")
-src("GoalData", "ESS_cost", "battery cost and technical data", "Ahmadi et al. 2025 Table 4 (PNNL 2030 projections)", "verified", "")
+src("ESSData", "ESS_existing", "existing storage by unit", "2026 Gold Book Tables III-2a/III-2b", "verified", "energy uses assumed durations (10 h pumped, 4 h battery)")
+src("ESSData", "ESS_cost_ref", "battery cost and technical data, 6 technologies", "Ahmadi et al. 2025 Table 4 (PNNL 2030 projections)", "verified", "reference only")
+src("ESSData", "ESS_cost_LiB_ATB", "Li-ion CAPEX, FOM, efficiency by duration (2-10 h), 2030", "NREL 2025 ATB v2 workbook, sheet Utility-Scale Battery - R&D", "verified", "2023 USD; Moderate is the base case")
+src("ESSData", "ESS_cost_model", "annualised c^P, c^E", "computed from ESS_cost_LiB_ATB; lifetime NREL 2025 Update; r, ITC assumptions", "derived", "Excel formulas")
 src("DemData", "LargeLoad", "zonal large-load forecast 2030 (+ flexible MW)", "2026 Gold Book Table I-14", "verified", "part of the baseline, not additional")
 src("DemData", "LargeLoadQueue", "load interconnection requests", "2026 Gold Book Table IV-7", "verified", "for a high-load scenario; flag shows which are in the forecast")
 src("DemData", "WinterScenarios", "winter peak by weather percentile", "2026 Gold Book Tables I-3b, I-7c/d/f", "verified peaks / assumed probabilities", "4 scenarios for the stochastic model")
@@ -696,7 +738,7 @@ src("GenData", "FuelAvailability", "winter fuel availability tiers (zones F-K)",
 src("GenData", "FirmFuel", "firm fuel elections by locality", "NYSRC ICS Jan 2026", "verified", "")
 src("GenData", "NonMarket", "non-market generators (load modifiers)", "2026 Gold Book Table III-2b", "verified", "not dispatched: their output is already netted from load")
 src("REData", "Capacity / RE_2030_queue", "goldbook_queue_2029 scenario", "2026 Gold Book Table IV-1a wind/solar with COD <= 2029", "verified list / upper bound", "assumes every listed project is built")
-src("GoalData", "ESS_planned", "proposed storage with COD <= 2029", "2026 Gold Book Table IV-1a; STRP report 2026-04-15", "verified", "")
+src("ESSData", "ESS_planned", "proposed storage with COD <= 2029", "2026 Gold Book Table IV-1a; STRP report 2026-04-15", "verified", "")
 src("GoalData", "Goals (storage_goal)", "ESS installation goals", "PSL s.74; PSC Orders 2018/2024/2025; NYCEDC; LIPA IRP", "per row", "contracted / awarded MW removed on purpose")
 src("GoalData", "Goals (reserve)", "locational operating reserves", "NYISO Locational Reserve Requirements", "verified", "")
 sources = pd.DataFrame(SRC_ROWS)
@@ -720,13 +762,13 @@ REVIEW = pd.DataFrame([
 ], columns=["book","sheet","data_item","v2_source","v3_source","applied_in_v3","note"])
 CHECK = pd.DataFrame([
  # symbol, meaning, stage, where in v3, status, note / how to fill
- ("c^P_z, c^E_z", "annualised ESS power / energy cost by zone", "1st", "GoalData ESS_cost (+ Goals economics)", "proxy",
+ ("c^P_z, c^E_z", "annualised ESS power / energy cost by zone", "1st", "ESSData ESS_cost_model (NREL 2025 ATB Li-ion)", "ok / no zonal difference",
   "technology costs only, same in every zone; add a zonal cost multiplier for J/K (land, FDNY rules, underground interconnection)"),
- ("CRF", "capital recovery factor", "1st", "Goals discount_rate_real, itc_48e_storage_rate; ESS_cost lifetime", "assumed", "7% real and 30% ITC are assumptions"),
- ("Xbar^P_z", "max ESS power buildable in zone z (siting limit)", "1st", "GoalData ESS_planned (queue MW by zone) as a proxy", "proxy",
+ ("CRF", "capital recovery factor", "1st", "ESSData ESS_cost_model (r, ITC, lifetime 15 yr)", "assumed", "7% real and 30% ITC are assumptions"),
+ ("Xbar^P_z", "max ESS power buildable in zone z (siting limit)", "1st", "ESSData ESS_planned (queue MW by zone) as a proxy", "proxy",
   "no public siting-potential data by zone; queue MW or a multiple of it is the usual proxy"),
- ("tau_min, tau_max", "duration bounds", "1st", "GoalData ESS_cost", "ok", ""),
- ("P^0_z, E^0_z", "existing storage", "1st/2nd", "GoalData ESS_existing / ESS_existing_zone", "ok", "energy uses assumed 4 h / 10 h"),
+ ("tau_min, tau_max", "duration bounds", "1st", "ESSData ESS_cost_model (2-10 h)", "ok", ""),
+ ("P^0_z, E^0_z", "existing storage", "1st/2nd", "ESSData ESS_existing / ESS_existing_zone", "ok", "energy uses assumed 4 h / 10 h"),
  ("P^tgt, zonal targets", "installation goals", "1st", "Goals category storage_goal", "ok", "statewide 3/6 GW, NYC 500 MW (2025) / 2 GW (proposed), LI 750 MW"),
  ("D_{z,t}", "hourly zonal demand 2030", "2nd", "DemData Demand_2030", "ok / shape gap", "2021 hourly shape; no extreme cold-snap shape (Jan 2026) because hourly data could not be downloaded"),
  ("D^omega", "demand by weather scenario", "2nd", "DemData WinterScenarios (+ load_data.winter_scenario)", "ok", "probabilities assumed"),
@@ -741,7 +783,7 @@ CHECK = pd.DataFrame([
  ("Wbar^omega_{r,t}", "renewable availability", "2nd", "REData CF_profiles, Capacity", "partial", "solar and offshore shapes are synthetic; no cold-snap wind lull scenario"),
  ("Fbar_l, Fbar_k", "transfer and interface limits", "2nd", "NetData Lines (winter columns), InterfaceGroups(_New), NewLines", "ok", ""),
  ("Mbar_x", "imports", "2nd", "NetData ExternalTies", "off by choice", "no-import assumption"),
- ("eta, DoD, self-discharge", "ESS technical data", "2nd", "GoalData ESS_cost", "ok", ""),
+ ("eta, DoD, self-discharge", "ESS technical data", "2nd", "ESSData ESS_cost_model (round-trip 0.85)", "ok", ""),
  ("sigma^0, tau^R", "initial SOC, reserve duration", "2nd", "-", "assumed", "set in the model (e.g. 0.5 and 1 h)"),
  ("R^req_{a,t}", "operating reserves", "2nd", "Goals category reserve", "ok", "NYCA, EAST, SENY, NYC, LI"),
  ("c^LS, c^RS", "VOLL, reserve shortage penalty", "2nd", "Goals economics", "assumed", ""),
@@ -768,7 +810,7 @@ BOOKS = {
       "FuelAvailability: in zones F-K, gas output <= available_gas_mw and gas+oil output <= total_available_fuel_mw, tier chosen by NYCA load.",
       "NonMarket: Table III-2b load-modifier generators; their output is already netted from load, so they are not dispatched.",
       "FuelPrice: reference winter fuel prices used in cost_c1. TempFOR: forced outage rate (%) by ambient temperature (deg C).",
-      "Hydro, wind and solar are in REData. Pumped storage and batteries are in GoalData (ESS_existing).",
+      "Hydro, wind and solar are in REData. Pumped storage and batteries are in ESSData (ESS_existing).",
       "Units: MW, $/MWh, MMBtu/MWh, t CO2/MWh. See DataSources.xlsx for sources."]),
   "GenData": gen, "Retiring": ret, "NewGen": newgen, "AlreadyRetired": already, "FuelPrice": fuelp, "FuelAvailability": fuel_tiers,
   "FirmFuel": firm_fuel, "TempFOR": tfor, "NonMarket": nonmarket},
@@ -815,8 +857,23 @@ BOOKS = {
       "    ESS_existing and ESS_planned from the 2026 Gold Book. Demand rows -> 2026 Gold Book.",
       "Goals: long table. Filter on category (storage, renewable, capacity, carbon, demand, reserve, fuel, economics).",
       "       status: V = verified from the cited source, A = assumption or derived estimate, missing = not found.",
-      "ESS_existing / ESS_existing_zone: storage already on the system. ESS_cost: candidate battery technologies."]),
-  "Goals": goals, "ESS_existing": ess, "ESS_existing_zone": essz, "ESS_planned": essp, "ESS_cost": esscost},
+      "Storage data (existing, planned, costs) moved to ESSData_v3.xlsx."]),
+  "Goals": goals},
+ "ESSData": {
+  "README": readme("ESSData - energy storage: existing, planned, and investment cost for the planning model", [
+      "v3 (2026-11-23): new workbook. ESS_existing, ESS_existing_zone, ESS_planned moved here from GoalData.",
+      "ESS_cost_model: annualised Li-ion costs used by the model, c^P [$/MW-yr] and c^E [$/MWh-yr] (Excel formulas; inputs in blue).",
+      "    capex_P and capex_E are the intercept and slope of CAPEX($/kW) vs duration in ESS_cost_LiB_ATB (exact straight line).",
+      "    c^P = CRF x (1 - ITC) x capex_P + FOM_P ;  c^E = CRF x (1 - ITC) x capex_E + FOM_E ;  CRF = r(1+r)^n / ((1+r)^n - 1).",
+      "    FOM is 4% of capacity cost and covers augmentation, so no replacement cost is added (NREL 2025 Update, p.12).",
+      "ESS_cost_LiB_ATB: NREL 2025 ATB, utility-scale Li-ion, 2030, durations 2-10 h, Moderate / Advanced / Conservative, 2023 USD.",
+      "    CAPEX = overnight cost x construction finance factor + grid connection cost (GCC). GCC is inside capex_P:",
+      "    do not add it again in a site fixed cost.",
+      "ESS_cost_ref: six technologies from Ahmadi et al. 2025 (reference only).",
+      "ESS_existing / ESS_existing_zone: storage already on the system. ESS_planned: interconnection queue (proxy for siting limits).",
+      "Dollar year: ESS costs are 2023 USD; fuel prices in GenData are 2025-26 USD."]),
+  "ESS_cost_model": None, "ESS_cost_LiB_ATB": atb, "ESS_existing": ess, "ESS_existing_zone": essz, "ESS_planned": essp,
+  "ESS_cost_ref": esscost},
  "DataSources": {"Sources": sources, "UpdateReview_v3": REVIEW, "ModelDataCheck": CHECK},
 }
 from openpyxl.styles import Font, PatternFill, Alignment
@@ -825,6 +882,8 @@ for book, sheets in BOOKS.items():
     path = os.path.join(OUT, f"{book}_v3.xlsx")
     with pd.ExcelWriter(path, engine="openpyxl") as xw:
         for sn, df in sheets.items():
+            if df is None:
+                pd.DataFrame().to_excel(xw, sheet_name=sn, index=False); continue
             df.to_excel(xw, sheet_name=sn, index=False)
             ws = xw.sheets[sn]
             for c in ws[1]:
@@ -840,7 +899,65 @@ for book, sheets in BOOKS.items():
                         cell.font = Font(name="Arial")
             if sn != "README":
                 df.to_csv(os.path.join(OUT, "csv", f"{book}_v3__{sn}.csv"), index=False)
-    print("wrote", path, {k: v.shape for k, v in sheets.items()})
+    print("wrote", path, {k: (v.shape if v is not None else "formulas") for k, v in sheets.items()})
+
+# ------------------------------------------------------------------ ESSData!ESS_cost_model (formulas)
+wb = openpyxl.load_workbook(os.path.join(OUT, "ESSData_v3.xlsx"))
+ws = wb["ESS_cost_model"]
+A = "ESS_cost_LiB_ATB"
+blue, black, green = Font(name="Arial", color="0000FF"), Font(name="Arial"), Font(name="Arial", color="008000")
+hdr = ["item", "Moderate", "Advanced", "Conservative", "unit", "source / formula"]
+for j, h in enumerate(hdr, 1):
+    c = ws.cell(1, j, h); c.font = Font(name="Arial", bold=True, color="FFFFFF"); c.fill = PatternFill("solid", fgColor="1F4E78")
+def rng(col, k):                     # rows of scenario k (0,1,2) in ESS_cost_LiB_ATB: 5 durations each, header in row 1
+    a = 2 + 5 * k; return f"'{A}'!${col}${a}:${col}${a + 4}"
+lines = [  # (label, formula-or-value per scenario k, unit, note, font)
+ ("capex_E (energy component)", lambda k: f"=SLOPE({rng('D', k)},{rng('C', k)})", "$/kWh", "slope of CAPEX($/kW) vs duration", green),
+ ("capex_P (power component)", lambda k: f"=INTERCEPT({rng('D', k)},{rng('C', k)})", "$/kW", "intercept of CAPEX($/kW) vs duration", green),
+ ("FOM_E", lambda k: f"=SLOPE({rng('H', k)},{rng('C', k)})", "$/kWh-yr", "slope of FOM($/kW-yr) vs duration", green),
+ ("FOM_P", lambda k: f"=INTERCEPT({rng('H', k)},{rng('C', k)})", "$/kW-yr", "intercept of FOM($/kW-yr) vs duration", green),
+ ("discount rate r (real)", lambda k: ESS_R, "1/yr", "assumption; same as GoalData Goals economics discount_rate_real", blue),
+ ("investment tax credit", lambda k: ESS_ITC, "fraction", "assumption; IRC s.48E base rate, GoalData Goals itc_48e_storage_rate", blue),
+ ("lifetime n", lambda k: ESS_LIFE, "yr", "NREL 2025 Update p.12: 15 years", blue),
+ ("CRF", lambda k: "=B6*(1+B6)^B8/((1+B6)^B8-1)".replace("B", "BCD"[k]), "1/yr", "r(1+r)^n / ((1+r)^n - 1)", black),
+ ("c^P annualised power cost", lambda k: "=B9*(1-B7)*B3+B5".replace("B", "BCD"[k]), "$/kW-yr", "CRF x (1-ITC) x capex_P + FOM_P", black),
+ ("c^E annualised energy cost", lambda k: "=B9*(1-B7)*B2+B4".replace("B", "BCD"[k]), "$/kWh-yr", "CRF x (1-ITC) x capex_E + FOM_E", black),
+ ("c^P (model units)", lambda k: "=B10*1000".replace("B", "BCD"[k]), "$/MW-yr", "used in the objective", black),
+ ("c^E (model units)", lambda k: "=B11*1000".replace("B", "BCD"[k]), "$/MWh-yr", "used in the objective", black),
+ ("round-trip efficiency", lambda k: f"='{A}'!J{2 + 5 * k}", "fraction", "ATB (all durations)", green),
+ ("variable O&M", lambda k: f"='{A}'!I{2 + 5 * k}", "$/MWh", "ATB: zero, all O&M is in FOM", green),
+ ("duration range tau_min", lambda k: 2, "h", "range covered by the ATB data", blue),
+ ("duration range tau_max", lambda k: 10, "h", "range covered by the ATB data", blue),
+ ("cost year", lambda k: 2023, "USD", "ATB dollar year", blue),
+]
+for i, (lab, fn, unit, note, ft) in enumerate(lines, 2):
+    ws.cell(i, 1, lab).font = black
+    for k in range(3):
+        c = ws.cell(i, 2 + k, fn(k)); c.font = ft
+        c.number_format = "0.0000" if unit in ("1/yr", "fraction") else "#,##0.00"
+    ws.cell(i, 5, unit).font = black; ws.cell(i, 6, note).font = black
+for col, w in zip("ABCDEF", (30, 14, 14, 14, 11, 70)):
+    ws.column_dimensions[col].width = w
+ws.freeze_panes = "B2"
+wb.save(os.path.join(OUT, "ESSData_v3.xlsx"))
+# csv copy with values computed in python (same formulas)
+_vals = {"capex_E (energy component)": "capex_E", "capex_P (power component)": "capex_P", "FOM_E": "fom_E", "FOM_P": "fom_P"}
+mrows = []
+for lab, fn, unit, note, ft in lines:
+    row = {"item": lab}
+    for sc in ["Moderate", "Advanced", "Conservative"]:
+        f = fit.loc[sc]; k = ["Moderate", "Advanced", "Conservative"].index(sc)
+        v = {"discount rate r (real)": ESS_R, "investment tax credit": ESS_ITC, "lifetime n": ESS_LIFE, "CRF": CRF,
+             "c^P annualised power cost": f.cP, "c^E annualised energy cost": f.cE, "c^P (model units)": f.cP * 1000,
+             "c^E (model units)": f.cE * 1000, "round-trip efficiency": atb.round_trip_eff.iloc[5 * k],
+             "variable O&M": atb.vom_usd_per_mwh.iloc[5 * k], "duration range tau_min": 2, "duration range tau_max": 10,
+             "cost year": 2023}.get(lab, f[_vals[lab]] if lab in _vals else None)
+        row[sc] = round(float(v), 6)
+    row.update(unit=unit, note=note); mrows.append(row)
+pd.DataFrame(mrows).to_csv(os.path.join(OUT, "csv", "ESSData_v3__ESS_cost_model.csv"), index=False)
+print("ESS cost (Moderate 2030): capex_P %.2f $/kW, capex_E %.2f $/kWh, c^P %.0f $/MW-yr, c^E %.0f $/MWh-yr, fit err %.1e"
+      % (fit.loc["Moderate", "capex_P"], fit.loc["Moderate", "capex_E"], fit.loc["Moderate", "cP"] * 1000, fit.loc["Moderate", "cE"] * 1000,
+         fit.loc["Moderate", "max_fit_err"]))
 
 # ------------------------------------------------------------------ summary for the log
 print("\nGenData winter MW by zone:", gen.groupby("zone").pmax_winter_mw.sum().round(1).to_dict())

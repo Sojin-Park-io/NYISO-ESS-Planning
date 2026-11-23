@@ -1,9 +1,9 @@
 symbol,meaning,stage,v3_location,status,note
-"c^P_z, c^E_z",annualised ESS power / energy cost by zone,1st,GoalData ESS_cost (+ Goals economics),proxy,"technology costs only, same in every zone; add a zonal cost multiplier for J/K (land, FDNY rules, underground interconnection)"
-CRF,capital recovery factor,1st,"Goals discount_rate_real, itc_48e_storage_rate; ESS_cost lifetime",assumed,7% real and 30% ITC are assumptions
-Xbar^P_z,max ESS power buildable in zone z (siting limit),1st,GoalData ESS_planned (queue MW by zone) as a proxy,proxy,no public siting-potential data by zone; queue MW or a multiple of it is the usual proxy
-"tau_min, tau_max",duration bounds,1st,GoalData ESS_cost,ok,
-"P^0_z, E^0_z",existing storage,1st/2nd,GoalData ESS_existing / ESS_existing_zone,ok,energy uses assumed 4 h / 10 h
+"c^P_z, c^E_z",annualised ESS power / energy cost by zone,1st,ESSData ESS_cost_model (NREL 2025 ATB Li-ion),ok / no zonal difference,"technology costs only, same in every zone; add a zonal cost multiplier for J/K (land, FDNY rules, underground interconnection)"
+CRF,capital recovery factor,1st,"ESSData ESS_cost_model (r, ITC, lifetime 15 yr)",assumed,7% real and 30% ITC are assumptions
+Xbar^P_z,max ESS power buildable in zone z (siting limit),1st,ESSData ESS_planned (queue MW by zone) as a proxy,proxy,no public siting-potential data by zone; queue MW or a multiple of it is the usual proxy
+"tau_min, tau_max",duration bounds,1st,ESSData ESS_cost_model (2-10 h),ok,
+"P^0_z, E^0_z",existing storage,1st/2nd,ESSData ESS_existing / ESS_existing_zone,ok,energy uses assumed 4 h / 10 h
 "P^tgt, zonal targets",installation goals,1st,Goals category storage_goal,ok,"statewide 3/6 GW, NYC 500 MW (2025) / 2 GW (proposed), LI 750 MW"
 "D_{z,t}",hourly zonal demand 2030,2nd,DemData Demand_2030,ok / shape gap,2021 hourly shape; no extreme cold-snap shape (Jan 2026) because hourly data could not be downloaded
 D^omega,demand by weather scenario,2nd,DemData WinterScenarios (+ load_data.winter_scenario),ok,probabilities assumed
@@ -16,7 +16,7 @@ O^omega_g,oil inventory of dual-fuel units,2nd,GenData FuelAvailability (availab
 "Wbar^omega_{r,t}",renewable availability,2nd,"REData CF_profiles, Capacity",partial,solar and offshore shapes are synthetic; no cold-snap wind lull scenario
 "Fbar_l, Fbar_k",transfer and interface limits,2nd,"NetData Lines (winter columns), InterfaceGroups(_New), NewLines",ok,
 Mbar_x,imports,2nd,NetData ExternalTies,off by choice,no-import assumption
-"eta, DoD, self-discharge",ESS technical data,2nd,GoalData ESS_cost,ok,
+"eta, DoD, self-discharge",ESS technical data,2nd,ESSData ESS_cost_model (round-trip 0.85),ok,
 "sigma^0, tau^R","initial SOC, reserve duration",2nd,-,assumed,set in the model (e.g. 0.5 and 1 h)
 "R^req_{a,t}",operating reserves,2nd,Goals category reserve,ok,"NYCA, EAST, SENY, NYC, LI"
 "c^LS, c^RS","VOLL, reserve shortage penalty",2nd,Goals economics,assumed,

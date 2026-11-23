@@ -7,7 +7,7 @@ with winter-storm scenarios. No imports.
 
 | path | what |
 |---|---|
-| `data_v3/` | input workbooks `GenData_v3.xlsx`, `NetData_v3.xlsx`, `DemData_v3.xlsx`, `REData_v3.xlsx`, `GoalData_v3.xlsx`, `DataSources_v3.xlsx` |
+| `data_v3/` | input workbooks `GenData_v3.xlsx`, `NetData_v3.xlsx`, `DemData_v3.xlsx`, `REData_v3.xlsx`, `GoalData_v3.xlsx`, `ESSData_v3.xlsx`, `DataSources_v3.xlsx` |
 | `data_v3/csv/` | the same sheets as csv, `<Book>_v3__<Sheet>.csv` (diff-friendly) |
 | `data_gb26_parsed/` | tables parsed from the 2026 Gold Book (units, Table IV-1a, IV-7, III-3a/b) |
 | `load_data.py` | `load_all("data_v3")`, `fleet_2030`, `network_2030`, `winter_scenario`, `scenario_set` |
