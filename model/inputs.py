@@ -105,7 +105,7 @@ def build_inputs(cfg):
     cost = gen.cost_c1_usd_per_mwh.values.astype(float)
     cost_oil = np.where(dual, gen.cost_c1_oil_usd_per_mwh.fillna(0).values, 0.0)
     co2 = gen.co2_t_per_mwh.fillna(0).values; co2_oil = np.where(dual, gen.co2_oil_t_per_mwh.fillna(0).values, 0.0)
-    notes.append("generator costs use the winter 2025-26 fuel prices in GenData for every month")
+    notes.append("generator costs use constant 2030 fuel prices (NYISO 2023-2042 Outlook forecast, annual mean) for every hour")
 
     # ---- network ------------------------------------------------------------------------------------------------
     lines, groups = network_2030(D)
