@@ -147,7 +147,7 @@ src("GenData_v4", "Generators", "cost_usd_per_mwh", "marginal cost on the primar
     "winter capability", "$/MWh", "generation cost in the objective",
     "unit cost = heat rate x fuel price + variable O&M. Heat rate: EPA CEMS fits in NYgrid-python gen_params_2024 / 2018, "
     "NYgrid genInfo.csv, else a default by unit type (assumed). Fuel price: NYISO 2023-2042 System & Resource Outlook fuel "
-    "forecast, mean of the 52 weekly 2030 values by region (S16), constant all year. Variable O&M: assumed by unit type. "
+    "forecast, mean of the 52 weekly 2030 values by region (S16), constant all year. Variable O&M by plant type: EPA Platform v6 documentation Ch. 4 Table 4-8 (existing units; midpoint of the published range for CC and CT), IC engines from EIA AEO2022 EMM assumptions Table 3 (data_v3 GenData sheet VOM). "
     "Nuclear: NYgrid-python 2018_profiles.xlsx Nuclear_GenCost",
     "data_v3 GenData cost_c1_usd_per_mwh (build_data_v3.py), then " + AGG, "public data + assumptions")
 src("GenData_v4", "Generators", "cost_oil_usd_per_mwh", "marginal cost of DUAL blocks when burning oil (empty for the others)",
