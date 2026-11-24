@@ -74,10 +74,27 @@ SCEN_DEF = [("S1", "typical winter", "low", "short", None, None, 0.55),
             ("S4", "prolonged severe cold", "high", "long", "fern", "p99", 0.10)]
 # --- fuel CO2 factors, t CO2 / MMBtu. EPA GHG Emission Factors Hub 2025 (= 40 CFR 98 Table C-1)  [V]
 CO2_EF = {"NG": 0.05306, "FO2": 0.07396, "KER": 0.07520, "FO6": 0.07510, "MTE": 0.0, "REF": 0.0, "WD": 0.0, "UR": 0.0}
-# --- default heat rate (MMBtu/MWh), variable O&M ($/MWh), min-load ratio, ramp (fraction of Pmax per hour)  [A]
+# --- variable O&M ($/MWh) by plant type, from published tables (values as published, dollar year not adjusted)  [V]
+EPA_VOM = ("EPA Power Sector Modeling Platform v6 (Post-IRA 2022 Reference Case) documentation, Chapter 4, Table 4-8 "
+           "'VOM Assumptions in v6', existing units, 2019$/MWh")
+EIA_VOM = ("EIA, Assumptions to the Annual Energy Outlook 2022: Electricity Market Module, Table 3 (Sargent & Lundy, Dec 2019), "
+           "new units, 2021$/MWh")
+VOM_TABLE = [  # key, applies to, $/MWh, published value, source, rule
+    ("CC", "combined cycle (CC)", 3.08, "2.14 - 4.02", EPA_VOM, "Combined Cycle, no NOx control: midpoint of the published range"),
+    ("CT", "gas turbine and jet engine (GT, JE)", 5.57, "4.61 - 6.52", EPA_VOM, "Combustion Turbine, no NOx control: midpoint of the published range (5.565)"),
+    ("ST", "steam turbine on gas or oil (ST)", 0.88, "0.88", EPA_VOM, "Oil/gas Steam, no NOx control (consumables only)"),
+    ("WASTE", "refuse and landfill gas (fuel REF, MTE; any unit type)", 6.94, "6.94", EPA_VOM, "Landfill Gas / Municipal Solid Waste"),
+    ("IC", "internal combustion on gas or oil (IC)", 5.96, "5.96", EIA_VOM, "Internal combustion engine (the EPA table has no IC row)"),
+    ("NUC", "nuclear (NB, NP)", np.nan, "1.25 - 2.83 by plant", "NYgrid-python data/thermal/2018_profiles.xlsx, sheet Nuclear_GenCost",
+     "plant-specific cost used as the whole generation cost (unchanged)"),
+]
+_V = {k: v for k, _, v, *_ in VOM_TABLE}
+VOM_BY_TYPE = {"CC": _V["CC"], "GT": _V["CT"], "JE": _V["CT"], "ST": _V["ST"], "IC": _V["IC"], "CG": _V["CC"]}
+WASTE_FUELS = ("REF", "MTE", "WD")
+# --- default heat rate (MMBtu/MWh), min-load ratio, ramp (fraction of Pmax per hour)  [A]; VOM from VOM_TABLE
 DEF = {  # unit type: (heat rate, VOM, pmin ratio, ramp frac/h)
-    "CC": (7.5, 2.5, 0.45, 0.6), "ST": (10.5, 3.5, 0.25, 0.3), "GT": (12.5, 5.0, 0.0, 1.0),
-    "JE": (12.5, 5.0, 0.0, 1.0), "IC": (10.0, 6.0, 0.0, 1.0), "CG": (9.0, 3.0, 0.30, 0.5),
+    "CC": (7.5, VOM_BY_TYPE["CC"], 0.45, 0.6), "ST": (10.5, VOM_BY_TYPE["ST"], 0.25, 0.3), "GT": (12.5, VOM_BY_TYPE["GT"], 0.0, 1.0),
+    "JE": (12.5, VOM_BY_TYPE["JE"], 0.0, 1.0), "IC": (10.0, VOM_BY_TYPE["IC"], 0.0, 1.0), "CG": (9.0, VOM_BY_TYPE["CG"], 0.30, 0.5),
     "NP": (0.0, 0.0, 0.75, 0.1), "NB": (0.0, 0.0, 0.75, 0.1)}
 # --- confirmed retirements by end of 2029 (name pattern, date, basis)  [V]
 RETIRE = [
@@ -245,6 +262,8 @@ for _, r in th.iterrows():
     pw, ps = float(r["cap_win_mw"]), float(r["cap_sum_mw"])
     pmax = max(pw, ps)
     dh, vom, pminr, ramp = DEF[ut]
+    if f1 in WASTE_FUELS:
+        vom = _V["WASTE"]
     common = dict(name=r["station_unit"], ptid=ptid, zone=z, owner=r["owner"], unit_type=ut, fuel_primary=f1, fuel_secondary=f2,
                   dual_fuel=int(r["dual_fuel"] == "YES"), nameplate_mw=r["nameplate_mw"], cris_winter_mw=r["cris_win_mw"],
                   pmax_summer_mw=ps, pmax_winter_mw=pw, in_service_date=str(r["in_service"])[:10],
@@ -338,6 +357,7 @@ for i, (nm, z, ut, fu, mw, cod, s) in enumerate(NEWGEN):
     newgen.loc[len(newgen)] = d
 already = dead[["station_unit", "ptid", "zone", "unit_type", "fuel1", "nameplate_mw", "notes"]].rename(columns={"station_unit": "name"})
 nonmarket = GB26[GB26.table == "III-2b"].drop(columns=["ptid_num", "page"])
+vom_sheet = pd.DataFrame([dict(applies_to=a, vom_usd_per_mwh=v, published_value=pv, source=sr, rule=r) for _, a, v, pv, sr, r in VOM_TABLE])
 fuelp = pd.DataFrame({"fuel_region": fpw.index, "usd_per_mmbtu": fpw.values,
                       "usd_per_mmbtu_2021_nygrid_ref": [_fp21.get(i, np.nan) for i in fpw.index]})
 _FP_BASE = "NYISO 2023-2042 System & Resource Outlook fuel price forecast ($nominal), mean of the 52 weekly 2030 values"
@@ -789,7 +809,8 @@ src("GenData", "GenData", "unit list, zone, fuel, summer/winter capability", "20
 src("GenData", "GenData", "heat rate c1, c0", f"EPA CEMS regression fits in {R1} gen_params_2024/2018.xlsx; NYgrid genInfo.csv; else default by unit type", "public data + assumption", "capacity-weighted to PTID; 5-20 MMBtu/MWh sanity window; column heat_rate_source says which")
 src("GenData", "GenData", "cost_c1, cost_c0", "computed", "derived", "c1 = heat rate x fuel price + VOM; c0 = no-load heat x fuel price; cost(p) = c0 + c1 p")
 src("GenData", "FuelPrice", "fuel price by region", "NYISO 2023-2042 System & Resource Outlook Forecasts.xlsx (Fuel_NG_Weekly, Fuel_DFO+RFO_Weekly), 2030", "verified", "annual mean of the 52 weekly 2030 values, constant for all hours and scenarios; KER = FO2")
-src("GenData", "GenData", "VOM, pmin ratio default, ramp", "assumption by unit type", "assumption", "see DEF table in build_data.py")
+src("GenData", "GenData / VOM", "variable O&M", "EPA Platform v6 documentation Ch. 4 Table 4-8 (existing units, 2019$); IC engines: EIA AEO2022 EMM assumptions Table 3 (2021$)", "verified values / midpoint of ranges assumed", "see sheet VOM; dollar years not adjusted")
+src("GenData", "GenData", "pmin ratio default, ramp, default heat rate", "assumption by unit type", "assumption", "see DEF table in build_data_v3.py; not used by the planning model except the default heat rate")
 src("GenData", "GenData", "CO2 rate", "EPA GHG Emission Factors Hub 2025 x heat rate", "derived", "t/MWh = c1 x t CO2/MMBtu")
 src("GenData", "GenData", "nuclear units", "2026 Gold Book Table III-2a (capability); cost from NYgrid-python 2018_profiles.xlsx", "verified", "")
 src("GenData", "Retiring", "retire_by_2029", "2026 Gold Book Tables IV-4/IV-5/IV-6; NYISO STRP report 2026-04-15", "verified", "name match on GenData index")
@@ -900,10 +921,11 @@ BOOKS = {
       "FuelAvailability: in zones F-K, gas output <= available_gas_mw and gas+oil output <= total_available_fuel_mw, tier chosen by NYCA load.",
       "NonMarket: Table III-2b load-modifier generators; their output is already netted from load, so they are not dispatched.",
       "FuelPrice: constant 2030 fuel prices used in cost_c1 (NYISO Outlook forecast, annual mean).",
+      "VOM: variable O&M by plant type used in cost_c1, with the published source of each value (2026-11-24: replaces assumed values).",
       "v3 (2026-11-23): TempFOR removed (temperature is not modelled; cold-weather stress is represented through demand and FuelAvailability).",
       "Hydro, wind and solar are in REData. Pumped storage and batteries are in ESSData (ESS_existing).",
       "Units: MW, $/MWh, MMBtu/MWh, t CO2/MWh. See DataSources.xlsx for sources."]),
-  "GenData": gen, "Retiring": ret, "NewGen": newgen, "AlreadyRetired": already, "FuelPrice": fuelp, "FuelAvailability": fuel_tiers,
+  "GenData": gen, "Retiring": ret, "NewGen": newgen, "AlreadyRetired": already, "FuelPrice": fuelp, "VOM": vom_sheet, "FuelAvailability": fuel_tiers,
   "FirmFuel": firm_fuel, "NonMarket": nonmarket},
  "NetData": {
   "README": readme("NetData - zonal transmission network (zones A-K)", [
