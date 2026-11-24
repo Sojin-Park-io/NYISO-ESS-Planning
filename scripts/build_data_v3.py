@@ -211,20 +211,18 @@ h24 = hr_by_ptid(os.path.join(NGP, "thermal", "gen_params_2024.xlsx"))
 h18 = hr_by_ptid(os.path.join(NGP, "thermal", "gen_params_2018.xlsx"))
 gi = pd.read_csv(os.path.join(NGP, "grid", "genInfo.csv")).drop_duplicates("PTID").set_index("PTID")
 
-fp = pd.read_csv(os.path.join(NGP, "from_nyiso", f"fuelPriceWeekly_{BASE_YEAR}.csv"))
-fp["m"] = pd.to_datetime(fp.TimeStamp).dt.month
-fpw21 = fp[fp.m.isin([12, 1, 2])].drop(columns=["TimeStamp", "m"]).mean().round(3)
-# Winter 2025-26 reference (NYISO BIC Market Operations Reports, Feb 11 2026): Dec 2025 / Jan 2026 monthly averages  [V]
-TZ6_W26 = (6.93 + 19.00) / 2          # Transco Z6 NY, $/MMBtu
-ULSD_W26 = (16.11 + 16.07) / 2        # ULSD No.2 NY Harbor
-JETK_W26 = (14.52 + 14.99) / 2        # Jet kerosene Gulf Coast
-k_ng = TZ6_W26 / fpw21["NG_J"]        # [A] every NG region scaled by the Zone J (Transco Z6) ratio
-fpw = fpw21.copy()
-for c in ["NG_A2E", "NG_F2I", "NG_J", "NG_K"]:
-    fpw[c] = round(fpw21[c] * k_ng, 3)
-fpw["NG_J"] = round(TZ6_W26, 3)
-fpw["FO2_UPNY"] = fpw["FO2_DSNY"] = round(ULSD_W26, 3)
-fpw["KER"] = round(JETK_W26, 3)
+# Fuel prices: NYISO 2023-2042 System & Resource Outlook fuel price forecast (Forecasts.xlsx, sheets Fuel_NG_Weekly,
+# Fuel_DFO+RFO_Weekly, $nominal/MMBtu), 2030 weekly values averaged over the year.  [V]
+# One constant price per region for all hours and scenarios: no seasonal or storm price spikes (team decision 2026-11-24).
+FP_SRC = os.path.join(args.src, "..", "nyiso", "outlook_2023_2042", "fuel_weekly_2030_extract.csv")
+fp30 = pd.read_csv(FP_SRC)
+fpw = pd.Series({
+    "NG_A2E": fp30["NG_A-E"].mean(), "NG_F2I": fp30["NG_F-I"].mean(), "NG_J": fp30["NG_ZONEJ"].mean(), "NG_K": fp30["NG_ZONEK"].mean(),
+    "FO2_UPNY": fp30["DFO_UPNY"].mean(), "FO2_DSNY": fp30["DFO_DSNY"].mean(),
+    "FO6_UPNY": fp30["RFO_UPNY"].mean(), "FO6_DSNY": fp30["RFO_DSNY"].mean()}).round(3)
+fpw["KER"] = fpw["FO2_DSNY"]          # [A] kerosene priced as distillate (one unit; the forecast has no kerosene series)
+# kept for reference only: the 2021 annual means used by NYgrid (2017 CARIS Phase 1 forecast values for 2021)
+_fp21 = pd.read_csv(os.path.join(NGP, "from_nyiso", f"fuelPriceWeekly_{BASE_YEAR}.csv")).drop(columns=["TimeStamp"]).mean().round(3)
 def price(fuel, zone):
     if fuel == "NG":
         return fpw["NG_A2E"] if zone in "ABCDE" else fpw["NG_F2I"] if zone in "FGHI" else fpw["NG_J"] if zone == "J" else fpw["NG_K"]
@@ -341,12 +339,13 @@ for i, (nm, z, ut, fu, mw, cod, s) in enumerate(NEWGEN):
 already = dead[["station_unit", "ptid", "zone", "unit_type", "fuel1", "nameplate_mw", "notes"]].rename(columns={"station_unit": "name"})
 nonmarket = GB26[GB26.table == "III-2b"].drop(columns=["ptid_num", "page"])
 fuelp = pd.DataFrame({"fuel_region": fpw.index, "usd_per_mmbtu": fpw.values,
-                      "usd_per_mmbtu_2021_winter_v1": [fpw21.get(i, np.nan) for i in fpw.index]})
-FP_BASIS = {"NG_J": "Transco Z6 NY, mean of Dec 2025 and Jan 2026 (NYISO BIC Market Operations Report 2026-02-11)",
-            "FO2_UPNY": "ULSD No.2 NY Harbor, mean Dec 2025 / Jan 2026 (same report)", "FO2_DSNY": "ULSD No.2 NY Harbor, mean Dec 2025 / Jan 2026 (same report)",
-            "KER": "Jet kerosene Gulf Coast, mean Dec 2025 / Jan 2026 (same report)",
-            "FO6_UPNY": "not updated: 2021 winter (NYgrid-python)", "FO6_DSNY": "not updated: 2021 winter (NYgrid-python)", "coal_NY": "not updated: 2021"}
-fuelp["basis"] = [FP_BASIS.get(i, f"2021 winter x {k_ng:.2f} (Transco Z6 2025-26 / NG_J 2021 ratio, assumed for all gas regions)") for i in fpw.index]
+                      "usd_per_mmbtu_2021_nygrid_ref": [_fp21.get(i, np.nan) for i in fpw.index]})
+_FP_BASE = "NYISO 2023-2042 System & Resource Outlook fuel price forecast ($nominal), mean of the 52 weekly 2030 values"
+FP_BASIS = {"NG_A2E": _FP_BASE + " (NG_A-E)", "NG_F2I": _FP_BASE + " (NG_F-I)", "NG_J": _FP_BASE + " (NG_ZONEJ)", "NG_K": _FP_BASE + " (NG_ZONEK)",
+            "FO2_UPNY": _FP_BASE + " (DFO_UPNY)", "FO2_DSNY": _FP_BASE + " (DFO_DSNY)",
+            "FO6_UPNY": _FP_BASE + " (RFO_UPNY)", "FO6_DSNY": _FP_BASE + " (RFO_DSNY)",
+            "KER": "assumed equal to FO2_DSNY (no kerosene series in the forecast)"}
+fuelp["basis"] = [FP_BASIS[i] for i in fpw.index]
 tfor = pd.read_csv(os.path.join(NGP, "thermal", "gen_temp_FOR.csv"))
 # winter fuel availability constraint (applies to gas/oil ICAP suppliers in zones F-K), NYSRC/NYISO IRM modelling  [V]
 fuel_tiers = pd.DataFrame([
@@ -789,7 +788,7 @@ R1, R2 = "NYgrid-python (github.com/boyuan276/NYgrid-python)", "NYgrid (github.c
 src("GenData", "GenData", "unit list, zone, fuel, summer/winter capability", "2026 Gold Book Table III-2a (parsed from the PDF by parse_gb26.py; zone totals = Table III-3b)", "verified", "one row per Gold Book unit row; zero-capability units moved to AlreadyRetired; de-duplicated to one row per NYISO PTID; zero-capability units moved to AlreadyRetired")
 src("GenData", "GenData", "heat rate c1, c0", f"EPA CEMS regression fits in {R1} gen_params_2024/2018.xlsx; NYgrid genInfo.csv; else default by unit type", "public data + assumption", "capacity-weighted to PTID; 5-20 MMBtu/MWh sanity window; column heat_rate_source says which")
 src("GenData", "GenData", "cost_c1, cost_c0", "computed", "derived", "c1 = heat rate x fuel price + VOM; c0 = no-load heat x fuel price; cost(p) = c0 + c1 p")
-src("GenData", "FuelPrice", "fuel price by region", "NYISO BIC Market Operations Report 2026-02-11 (Dec 2025, Jan 2026) + regional ratios from 2021 weekly prices", "public data + assumption", "see basis column in FuelPrice")
+src("GenData", "FuelPrice", "fuel price by region", "NYISO 2023-2042 System & Resource Outlook Forecasts.xlsx (Fuel_NG_Weekly, Fuel_DFO+RFO_Weekly), 2030", "verified", "annual mean of the 52 weekly 2030 values, constant for all hours and scenarios; KER = FO2")
 src("GenData", "GenData", "VOM, pmin ratio default, ramp", "assumption by unit type", "assumption", "see DEF table in build_data.py")
 src("GenData", "GenData", "CO2 rate", "EPA GHG Emission Factors Hub 2025 x heat rate", "derived", "t/MWh = c1 x t CO2/MMBtu")
 src("GenData", "GenData", "nuclear units", "2026 Gold Book Table III-2a (capability); cost from NYgrid-python 2018_profiles.xlsx", "verified", "")
@@ -892,6 +891,7 @@ BOOKS = {
       "v3 (2026-11-17): unit list rebuilt from the 2026 Gold Book Table III-2a (market generators; zone totals = Table III-3b).",
       "    Retiring set by PTID from 2026 GB Tables IV-4/IV-5/IV-6 + NYISO STRP report. New sheets FuelAvailability, FirmFuel, NonMarket.",
       "    Fuel prices: winter 2025-26 (unchanged from v2).",
+      "v3 (2026-11-24): fuel prices -> NYISO 2023-2042 Outlook forecast, 2030 annual mean, constant all year (no price spikes).",
       "GenData: one row per 2026 Gold Book unit row (several rows can share a PTID). Cost function: cost($/h) = cost_c0 + cost_c1 * p (cost_c2 = 0).",
       "Retiring: same gen_id index as GenData. retire_by_2029 = 1 means confirmed out of service before 2030.",
       "          at_risk_by_2030 is a scenario lever (not confirmed).",
@@ -899,7 +899,7 @@ BOOKS = {
       "AlreadyRetired: Table III-2a units with zero summer and winter capability (left out of GenData).",
       "FuelAvailability: in zones F-K, gas output <= available_gas_mw and gas+oil output <= total_available_fuel_mw, tier chosen by NYCA load.",
       "NonMarket: Table III-2b load-modifier generators; their output is already netted from load, so they are not dispatched.",
-      "FuelPrice: reference winter fuel prices used in cost_c1.",
+      "FuelPrice: constant 2030 fuel prices used in cost_c1 (NYISO Outlook forecast, annual mean).",
       "v3 (2026-11-23): TempFOR removed (temperature is not modelled; cold-weather stress is represented through demand and FuelAvailability).",
       "Hydro, wind and solar are in REData. Pumped storage and batteries are in ESSData (ESS_existing).",
       "Units: MW, $/MWh, MMBtu/MWh, t CO2/MWh. See DataSources.xlsx for sources."]),

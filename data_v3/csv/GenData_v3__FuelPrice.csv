@@ -1,11 +1,10 @@
-fuel_region,usd_per_mmbtu,usd_per_mmbtu_2021_winter_v1,basis
-NG_A2E,9.978,4.826,"2021 winter x 2.07 (Transco Z6 2025-26 / NG_J 2021 ratio, assumed for all gas regions)"
-NG_F2I,14.888,7.201,"2021 winter x 2.07 (Transco Z6 2025-26 / NG_J 2021 ratio, assumed for all gas regions)"
-NG_J,12.965,6.271,"Transco Z6 NY, mean of Dec 2025 and Jan 2026 (NYISO BIC Market Operations Report 2026-02-11)"
-NG_K,14.121,6.83,"2021 winter x 2.07 (Transco Z6 2025-26 / NG_J 2021 ratio, assumed for all gas regions)"
-FO2_UPNY,16.09,19.653,"ULSD No.2 NY Harbor, mean Dec 2025 / Jan 2026 (same report)"
-FO2_DSNY,16.09,19.653,"ULSD No.2 NY Harbor, mean Dec 2025 / Jan 2026 (same report)"
-FO6_UPNY,14.825,14.825,not updated: 2021 winter (NYgrid-python)
-FO6_DSNY,14.825,14.825,not updated: 2021 winter (NYgrid-python)
-coal_NY,3.29,3.29,not updated: 2021
-KER,14.755,,"Jet kerosene Gulf Coast, mean Dec 2025 / Jan 2026 (same report)"
+fuel_region,usd_per_mmbtu,usd_per_mmbtu_2021_nygrid_ref,basis
+NG_A2E,2.416,4.163,"NYISO 2023-2042 System & Resource Outlook fuel price forecast ($nominal), mean of the 52 weekly 2030 values (NG_A-E)"
+NG_F2I,3.008,5.028,"NYISO 2023-2042 System & Resource Outlook fuel price forecast ($nominal), mean of the 52 weekly 2030 values (NG_F-I)"
+NG_J,3.16,4.41,"NYISO 2023-2042 System & Resource Outlook fuel price forecast ($nominal), mean of the 52 weekly 2030 values (NG_ZONEJ)"
+NG_K,3.331,4.831,"NYISO 2023-2042 System & Resource Outlook fuel price forecast ($nominal), mean of the 52 weekly 2030 values (NG_ZONEK)"
+FO2_UPNY,18.777,20.099,"NYISO 2023-2042 System & Resource Outlook fuel price forecast ($nominal), mean of the 52 weekly 2030 values (DFO_UPNY)"
+FO2_DSNY,18.777,20.099,"NYISO 2023-2042 System & Resource Outlook fuel price forecast ($nominal), mean of the 52 weekly 2030 values (DFO_DSNY)"
+FO6_UPNY,14.085,15.263,"NYISO 2023-2042 System & Resource Outlook fuel price forecast ($nominal), mean of the 52 weekly 2030 values (RFO_UPNY)"
+FO6_DSNY,14.085,15.263,"NYISO 2023-2042 System & Resource Outlook fuel price forecast ($nominal), mean of the 52 weekly 2030 values (RFO_DSNY)"
+KER,18.777,,assumed equal to FO2_DSNY (no kerosene series in the forecast)

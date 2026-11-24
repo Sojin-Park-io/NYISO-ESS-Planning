@@ -2,7 +2,7 @@ file,sheet,data_item,source,status,method
 GenData,GenData,"unit list, zone, fuel, summer/winter capability",2026 Gold Book Table III-2a (parsed from the PDF by parse_gb26.py; zone totals = Table III-3b),verified,one row per Gold Book unit row; zero-capability units moved to AlreadyRetired; de-duplicated to one row per NYISO PTID; zero-capability units moved to AlreadyRetired
 GenData,GenData,"heat rate c1, c0",EPA CEMS regression fits in NYgrid-python (github.com/boyuan276/NYgrid-python) gen_params_2024/2018.xlsx; NYgrid genInfo.csv; else default by unit type,public data + assumption,capacity-weighted to PTID; 5-20 MMBtu/MWh sanity window; column heat_rate_source says which
 GenData,GenData,"cost_c1, cost_c0",computed,derived,c1 = heat rate x fuel price + VOM; c0 = no-load heat x fuel price; cost(p) = c0 + c1 p
-GenData,FuelPrice,fuel price by region,"NYISO BIC Market Operations Report 2026-02-11 (Dec 2025, Jan 2026) + regional ratios from 2021 weekly prices",public data + assumption,see basis column in FuelPrice
+GenData,FuelPrice,fuel price by region,"NYISO 2023-2042 System & Resource Outlook Forecasts.xlsx (Fuel_NG_Weekly, Fuel_DFO+RFO_Weekly), 2030",verified,"annual mean of the 52 weekly 2030 values, constant for all hours and scenarios; KER = FO2"
 GenData,GenData,"VOM, pmin ratio default, ramp",assumption by unit type,assumption,see DEF table in build_data.py
 GenData,GenData,CO2 rate,EPA GHG Emission Factors Hub 2025 x heat rate,derived,t/MWh = c1 x t CO2/MMBtu
 GenData,GenData,nuclear units,2026 Gold Book Table III-2a (capability); cost from NYgrid-python 2018_profiles.xlsx,verified,
