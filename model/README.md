@@ -3,13 +3,13 @@
 | file | what |
 |---|---|
 | `config.py` | all run settings (`DEFAULTS`). Values marked [A] are assumptions the team still has to agree. |
-| `inputs.py` | reads `data_v3` and builds the arrays (zones x hours, generators x hours, ...) |
+| `inputs.py` | reads `data_v4` (model inputs only) and builds the arrays (zones x hours, generators x hours, ...) |
 | `deterministic.py` | Step 1: deterministic siting and sizing for one scenario over 8760 hours |
 | `plot_siting.py` | NYISO zonal map of the result (new MW, duration, MWh per zone; congested links). Runs automatically after every solve |
 
-Representative generators come from `data_v3/GenAgg_v3.xlsx`, built by
-`python scripts/aggregate_generators.py` (zone x unit type x fuel class, split into cost blocks).
-Re-run it whenever GenData changes.
+The model reads only `data_v4/` (see `data_v4/README.md`; sources in `data_v4/DataSources_v4.xlsx`). `data_v4` is cut from
+`data_v3` by `scripts/build_data_v4.py`. Representative generators (`GenData_v4` Generators) come from
+`data_v3/GenAgg_v3.xlsx`, built by `scripts/aggregate_generators.py`. After changing `data_v3`, run both scripts again.
 
 ## Run
 

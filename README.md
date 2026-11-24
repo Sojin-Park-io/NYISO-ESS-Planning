@@ -8,6 +8,7 @@ with winter-storm scenarios. No imports.
 | path | what |
 |---|---|
 | `data_v3/` | input workbooks `GenData_v3.xlsx`, `NetData_v3.xlsx`, `DemData_v3.xlsx`, `REData_v3.xlsx`, `GoalData_v3.xlsx`, `ESSData_v3.xlsx`, `DataSources_v3.xlsx` |
+| `data_v4/` | **model inputs only** (what the planning model reads): `DemData_v4`, `REData_v4`, `GenData_v4`, `NetData_v4`, `ESSData_v4`, and `DataSources_v4.xlsx` (source of every column). Cut from `data_v3` by `scripts/build_data_v4.py` |
 | `data_v3/csv/` | the same sheets as csv, `<Book>_v3__<Sheet>.csv` (diff-friendly) |
 | `data_gb26_parsed/` | tables parsed from the 2026 Gold Book (units, Table IV-1a, IV-7, III-3a/b) |
 | `load_data.py` | `load_all("data_v3")`, `fleet_2030`, `network_2030`, `winter_scenario`, `scenario_set` |
@@ -40,6 +41,8 @@ python scripts/parse_gb26_iv1a.py data_raw/local/gb26.txt data_gb26_parsed/gb26_
 python scripts/parse_gb26_iv7.py  data_raw/local/gb26.txt data_gb26_parsed/gb26_iv7.csv
 python scripts/parse_gb26_iii3.py data_raw/local/gb26.txt data_gb26_parsed
 python scripts/build_data_v3.py   # reads data_raw/ext and data_gb26_parsed, writes data_v3/
+python scripts/aggregate_generators.py   # data_v3 -> data_v3/GenAgg_v3.xlsx
+python scripts/build_data_v4.py   # data_v3 -> data_v4 (model inputs only)
 ```
 
 ## Working together

@@ -9,7 +9,7 @@ deterministic.py -- Step 1: deterministic zonal storage siting and sizing for NY
 
 Formulation: docs/nyiso_storage_planning.tex, Step 1 (DET), with these choices:
   - first stage MILP: v_z binary siting, x^P_z, x^E_z sizing (Li-ion, NREL ATB costs in ESSData)
-  - operation LP over 8760 h: representative generators (GenAgg), dual-fuel units split into gas / oil output,
+  - operation LP over 8760 h: representative generators (GenData Generators), dual-fuel units split into gas / oil output,
     zonal transport model with line and interface-group limits, renewables curtailable at no cost,
     existing batteries and pumped storage, load shedding at VOLL, winter fuel availability limit in F-K
   - no operating reserves, no unit commitment, no imports
@@ -242,9 +242,9 @@ def report(X, sol, info, cfg, out_dir):
         zh[f"{z}_re_curtailed"] = X.re_avail[k] - w[k]; zh[f"{z}_bat_net"] = dis[k] - ch[k]; zh[f"{z}_bat_soc"] = e[k]
     zdf = pd.DataFrame(zh); num = zdf.columns[1:]; zdf[num] = zdf[num].round(2)
     zdf.to_csv(os.path.join(out_dir, "zone_hourly.csv.gz"), index=False)
-    gh = pd.DataFrame(p.T, index=X.ts, columns=X.gen.agg_id)
+    gh = pd.DataFrame(p.T, index=X.ts, columns=X.gen.gen_id)
     for j, g in enumerate(gd):
-        gh[X.gen.agg_id[g] + "_oil"] = po[j]
+        gh[X.gen.gen_id[g] + "_oil"] = po[j]
     gh.round(2).to_csv(os.path.join(out_dir, "gen_hourly.csv.gz"))
     pd.DataFrame(f.T, index=X.ts, columns=X.lines.index).round(2).to_csv(os.path.join(out_dir, "line_flow.csv.gz"))
     with open(os.path.join(out_dir, "run.json"), "w") as fh:
