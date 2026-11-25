@@ -15,6 +15,7 @@ import pandas as pd
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 ZONES = list("ABCDEFGHIJK")
+X_BIG = 1.0e5   # MW, larger than any useful storage size in a zone (about 3 x the NYCA peak)
 
 
 @dataclass
@@ -49,7 +50,7 @@ class ModelInputs:
     c_e: float                      # $/MWh-yr
     c_fix: np.ndarray               # (Z,) $/yr
     x_min: float
-    x_max: np.ndarray               # (Z,) MW
+    x_max: np.ndarray               # (Z,) MW; X_BIG = no limit
     allow: np.ndarray               # (Z,) bool: new storage allowed
     tau_min: float
     tau_max: float
@@ -118,7 +119,7 @@ def build_inputs(cfg):
     group_lim = groups.limit_mw.values.astype(float)
     notes.append("Propel NY lines (N01, N02) are switched on for the whole year (in service from 2030-05-31)")
 
-    # ---- storage (ESSData: Existing, Candidate, Goals, Parameters) ----------------------------------------------
+    # ---- storage (ESSData: Existing, Goals, Parameters) ----------------------------------------------
     ex = D["ESSData"]["Existing"]
     bat = ex[ex.type == "battery"].set_index("zone"); ps = ex[ex.type == "pumped storage"].set_index("zone")
     bat_p0 = bat.power_mw.reindex(Z).fillna(0).values.astype(float); bat_e0 = bat.energy_mwh.reindex(Z).fillna(0).values.astype(float)
@@ -127,12 +128,10 @@ def build_inputs(cfg):
     c_p = float(ep["c_power_usd_per_mw_yr"]); c_e = float(ep["c_energy_usd_per_mwh_yr"])
     eta_bat = float(np.sqrt(ep["battery_round_trip_eff"])); eta_ps = float(np.sqrt(ep["pumped_storage_round_trip_eff"]))
     tau_min = float(ep["duration_min_h"]); tau_max = float(ep["duration_max_h"])
-    queue = D["ESSData"]["Candidate"].set_index("zone").queue_mw.reindex(Z).fillna(0).values
-    rule, mult, floor = cfg["x_max_rule"]
-    assert rule == "queue_multiple"
-    x_max = np.maximum(mult * queue, floor)
+    # no siting limit by default: X_BIG only links x^P to the siting binary and never binds
+    x_max = np.full(len(Z), X_BIG)
     if cfg["x_max_by_zone"]:
-        x_max = np.array([cfg["x_max_by_zone"].get(z, x) for z, x in zip(Z, x_max)])
+        x_max = np.array([float(cfg["x_max_by_zone"].get(z, X_BIG)) for z in Z])
     c_fix = np.full(len(Z), float(cfg["site_fixed_cost_usd_per_yr"]))
     if cfg["site_fixed_cost_by_zone"]:
         c_fix = np.array([cfg["site_fixed_cost_by_zone"].get(z, c) for z, c in zip(Z, c_fix)])

@@ -18,8 +18,7 @@ Do not edit these files by hand: change `data_v3` (its build scripts) and run th
 | | `FuelLimit` | 5 | winter fuel tiers: NYCA load threshold, gas cap, gas + oil cap (zones F-K) | fuel availability constraint, Dec-Feb |
 | `NetData_v4` | `Lines` | 14 | zone-to-zone links with forward / reverse limits, summer and winter | transport network |
 | | `InterfaceGroups` | 4 | limits on sums of line flows | interface constraints |
-| `ESSData_v4` | `Existing` | 8 | existing batteries and pumped storage by zone, MW and MWh | existing storage operation; batteries count toward goals |
-| | `Candidate` | 11 | proposed storage in the queue by zone, MW | upper bound of new storage per zone |
+| `ESSData_v4` | `Existing` | 9 | storage taken as given in 2030 by zone, MW and MWh: units in service plus two committed batteries in J (NYISO STRP-selected, 115 MW) | existing storage operation; batteries count toward goals |
 | | `Goals` | 3 | minimum battery MW: NYCA, J, K | policy constraints (first stage) |
 | | `Parameters` | 6 | annualised cost of power and energy capacity, efficiencies, duration range | investment cost and storage operation |
 | `DataSources_v4` | `Sources` | | one row per sheet / column: meaning, unit, use in the model, original source, how it was built, status | |
@@ -27,8 +26,10 @@ Do not edit these files by hand: change `data_v3` (its build scripts) and run th
 
 Seasons: winter capability and winter line limits apply in Nov-Apr, summer values in May-Oct. The fuel limit applies in Dec-Feb.
 
-Not in the data but set in `model/config.py` (assumptions): minimum size of a new site (50 MW), the rule
-`x_max = max(2 x queue_mw, 500 MW)`, site fixed cost (0), initial state of charge (50 %).
+Not in the data but set in `model/config.py` (assumptions): minimum size of a new site (50 MW), site fixed cost (0),
+initial state of charge (50 %). New storage has no upper limit per zone (`x_max_by_zone` can set one for sensitivity runs).
+The other projects of the interconnection queue are not inputs; they are listed in `data_v3` ESSData `ESS_planned`
+to compare the model siting with where developers propose storage.
 
 Left out on purpose (not used by the model): CO2 rates, reserves, imports and external ties, unit-level generator data,
 minimum output, ramp rates, no-load cost, large-load and SCR tables, the other renewable builds and cost cases.

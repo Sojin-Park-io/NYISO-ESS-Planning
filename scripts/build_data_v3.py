@@ -744,7 +744,9 @@ ess = pd.DataFrame(dict(name=st.station_unit, zone=st.zone, ptid=st.ptid, type=s
                         duration_h_assumed=st.unit_type.map({"PS": 10.0, "ES": 4.0}),
                         source="2026 Gold Book Table III-2a/III-2b"))
 ess["energy_mwh_assumed"] = ess.power_mw * ess.duration_h_assumed
+ess.insert(4, "status", "in service")
 STRP_SELECTED = {"Astoria Energy Storage": "STRP-selected 100 MW, winter 2026", "Arthur Kill Energy Storage 1": "STRP-selected 15 MW, winter 2026"}
+STRP_SELECTED_MW = {"Astoria Energy Storage": 100.0, "Arthur Kill Energy Storage 1": 15.0}   # MW selected by the NYISO (STRP report 2026-04-15)  [V]
 ev = iv1a[iv1a.type.isin(["Energy Storage"]) & ((iv1a.cod_year <= 2029) | iv1a.cod_year.isna())]
 essp = pd.DataFrame(dict(queue=ev.queue, name=ev.project, zone=ev.zone, power_mw=ev.nameplate_mw, cris_winter_mw=ev.cris_win_mw,
                          duration_h=pd.to_numeric(ev.duration_h, errors="coerce"), proposed_cod=ev.cod, section=ev.section))
@@ -752,6 +754,16 @@ essp["energy_mwh"] = essp.power_mw * essp.duration_h
 essp["strp_selected"] = essp.name.map(lambda n: 1 if n in STRP_SELECTED else 0)
 essp["note"] = essp.name.map(lambda n: STRP_SELECTED.get(n, ""))
 essp["source"] = "2026 Gold Book Table IV-1a (proposed, as of 2026-03-15; not all will be built)"
+# committed storage: queue projects selected by the NYISO as reliability solutions are treated as existing in 2030 (same rule as
+# NewGen: firm projects only). All other queue projects stay in ESS_planned and are not model inputs.
+_c = essp[essp.strp_selected == 1]
+assert len(_c) == len(STRP_SELECTED_MW), "STRP-selected storage project not found in the Gold Book queue"
+_com = pd.DataFrame(dict(name=_c.name.values, zone=_c.zone.values, ptid="queue " + _c.queue.astype(int).astype(str).values, type="battery/flywheel",
+                         status="committed (NYISO STRP-selected)", power_mw=_c.name.map(STRP_SELECTED_MW).values, winter_capability_mw=np.nan,
+                         duration_h_assumed=_c.duration_h.values,
+                         source="NYISO STRP report 2026-04-15 (selected MW); 2026 Gold Book Table IV-1a (zone, duration, COD " + _c.proposed_cod.values + ")"))
+_com["energy_mwh_assumed"] = _com.power_mw * _com.duration_h_assumed
+ess = pd.concat([ess, _com], ignore_index=True)
 essz = ess.groupby(["zone", "type"])[["power_mw", "energy_mwh_assumed"]].sum().reset_index()
 tech = ["NaSB", "LiB", "LAB", "ZEBRA", "ZnBrB", "VRFB"]
 esscost = pd.DataFrame({
@@ -834,7 +846,7 @@ src("REData", "Capacity", "2030 capacity (firm_2030)", "NYISO 2025-2044 Outlook 
 src("REData", "Capacity", "2030 capacity (clcpa_2030_paper)", "Ahmadi et al. 2025, Applied Energy 401:126706, Table 5", "verified", "CLCPA-aligned build; much larger than firm projects")
 src("REData", "RE_current / RE_2030 / RE_2030_CLCPA", "hourly zonal RE MW", "computed", "derived", "sum over tech of capacity x CF")
 src("GoalData", "Goals", "targets and limits", "see source column per row", "per row", "status column: V verified, A assumption, missing")
-src("ESSData", "ESS_existing", "existing storage by unit", "2026 Gold Book Tables III-2a/III-2b", "verified", "energy uses assumed durations (10 h pumped, 4 h battery)")
+src("ESSData", "ESS_existing", "existing storage by unit", "2026 Gold Book Tables III-2a/III-2b; committed projects: NYISO STRP report 2026-04-15", "verified", "status = in service or committed (two STRP-selected batteries in J, 115 MW); energy uses assumed durations (10 h pumped, 4 h battery; queue duration for committed)")
 src("ESSData", "ESS_cost_ref", "battery cost and technical data, 6 technologies", "Ahmadi et al. 2025 Table 4 (PNNL 2030 projections)", "verified", "reference only")
 src("ESSData", "ESS_cost_LiB_ATB", "Li-ion CAPEX, FOM, efficiency by duration (2-10 h), 2030", "NREL 2025 ATB v2 workbook, sheet Utility-Scale Battery - R&D", "verified", "2023 USD; Moderate is the base case")
 src("ESSData", "ESS_cost_model", "annualised c^P, c^E", "computed from ESS_cost_LiB_ATB; lifetime NREL 2025 Update; r, ITC assumptions", "derived", "Excel formulas")
@@ -848,7 +860,7 @@ src("GenData", "FuelAvailability", "winter fuel availability tiers (zones F-K)",
 src("GenData", "FirmFuel", "firm fuel elections by locality", "NYSRC ICS Jan 2026", "verified", "")
 src("GenData", "NonMarket", "non-market generators (load modifiers)", "2026 Gold Book Table III-2b", "verified", "not dispatched: their output is already netted from load")
 src("REData", "Capacity / RE_2030_queue", "goldbook_queue_2029 scenario", "2026 Gold Book Table IV-1a wind/solar with COD <= 2029", "verified list / upper bound", "assumes every listed project is built")
-src("ESSData", "ESS_planned", "proposed storage with COD <= 2029", "2026 Gold Book Table IV-1a; STRP report 2026-04-15", "verified", "")
+src("ESSData", "ESS_planned", "proposed storage with COD <= 2029", "2026 Gold Book Table IV-1a; STRP report 2026-04-15", "verified", "not a model input: kept to compare the model siting with the queue (the two strp_selected rows are also in ESS_existing)")
 src("GoalData", "Goals (storage_goal)", "ESS installation goals", "PSL s.74; PSC Orders 2018/2024/2025; NYCEDC; LIPA IRP", "per row", "contracted / awarded MW removed on purpose")
 src("GoalData", "Goals (reserve)", "locational operating reserves", "NYISO Locational Reserve Requirements", "verified", "")
 sources = pd.DataFrame(SRC_ROWS)
@@ -875,8 +887,8 @@ CHECK = pd.DataFrame([
  ("c^P_z, c^E_z", "annualised ESS power / energy cost by zone", "1st", "ESSData ESS_cost_model (NREL 2025 ATB Li-ion)", "ok / no zonal difference",
   "technology costs only, same in every zone; add a zonal cost multiplier for J/K (land, FDNY rules, underground interconnection)"),
  ("CRF", "capital recovery factor", "1st", "ESSData ESS_cost_model (r, ITC, lifetime 15 yr)", "assumed", "7% real and 30% ITC are assumptions"),
- ("Xbar^P_z", "max ESS power buildable in zone z (siting limit)", "1st", "ESSData ESS_planned (queue MW by zone) as a proxy", "proxy",
-  "no public siting-potential data by zone; queue MW or a multiple of it is the usual proxy"),
+ ("Xbar^P_z", "max ESS power buildable in zone z (siting limit)", "1st", "-", "not limited",
+  "no siting limit by default (decision 2026-11-24); x_max_by_zone in model/config.py for sensitivity runs"),
  ("tau_min, tau_max", "duration bounds", "1st", "ESSData ESS_cost_model (2-10 h)", "ok", ""),
  ("P^0_z, E^0_z", "existing storage", "1st/2nd", "ESSData ESS_existing / ESS_existing_zone", "ok", "energy uses assumed 4 h / 10 h"),
  ("P^tgt, zonal targets", "installation goals", "1st", "Goals category storage_goal", "ok", "statewide 3/6 GW, NYC 500 MW (2025) / 2 GW (proposed), LI 750 MW"),
@@ -990,7 +1002,7 @@ BOOKS = {
       "    CAPEX = overnight cost x construction finance factor + grid connection cost (GCC). GCC is inside capex_P:",
       "    do not add it again in a site fixed cost.",
       "ESS_cost_ref: six technologies from Ahmadi et al. 2025 (reference only).",
-      "ESS_existing / ESS_existing_zone: storage already on the system. ESS_planned: interconnection queue (proxy for siting limits).",
+      "ESS_existing / ESS_existing_zone: storage in service plus the two committed (STRP-selected) batteries. ESS_planned: interconnection queue (reference only, not a model input).",
       "Dollar year: ESS costs are 2023 USD; fuel prices in GenData are 2025-26 USD."]),
   "ESS_cost_model": None, "ESS_cost_LiB_ATB": atb, "ESS_existing": ess, "ESS_existing_zone": essz, "ESS_planned": essp,
   "ESS_cost_ref": esscost},

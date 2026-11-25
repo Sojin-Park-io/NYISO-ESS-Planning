@@ -10,7 +10,7 @@ data_v4 is cut from it and holds nothing but what enters the optimisation:
     REData_v4.xlsx    RE_2030, RE_2030_CLCPA
     GenData_v4.xlsx   Generators, FuelLimit
     NetData_v4.xlsx   Lines, InterfaceGroups
-    ESSData_v4.xlsx   Existing, Candidate, Goals, Parameters
+    ESSData_v4.xlsx   Existing, Goals, Parameters
     DataSources_v4.xlsx   where every sheet and column comes from (Sources, Lines_detail)
 
 No value is changed here: every number is copied from data_v3 or is a sum / product of data_v3 numbers
@@ -207,8 +207,6 @@ src("NetData_v4", "InterfaceGroups", "L01..N02", "coefficient of each line flow 
 ez = rd("ESSData", "ESS_existing_zone")
 ez["type"] = np.where(ez.type.str.startswith("battery"), "battery", ez.type)
 existing = ez.rename(columns={"energy_mwh_assumed": "energy_mwh"})[["zone", "type", "power_mw", "energy_mwh"]]
-queue = rd("ESSData", "ESS_planned").groupby("zone").power_mw.sum().reindex(ZONES).fillna(0).round(1)
-cand = pd.DataFrame(dict(zone=ZONES, queue_mw=queue.values))
 
 
 def goal(item):
@@ -218,7 +216,9 @@ def goal(item):
 
 gs, gs_src = goal("nys_statutory_2030"); gj, gj_src = goal("nyc_city_goal_2025"); gk, gk_src = goal("lipa_long_island_2030")
 goals = pd.DataFrame(dict(area=["NYCA", "J", "K"], min_battery_mw=[gs, gj, gk]))
-cm = rd("ESSData", "ESS_cost_model").set_index("item")[args.ess_cost_case]
+# ESS_cost_model holds Excel formulas in the workbook (no stored values until Excel recalculates), so read its csv copy
+cm = pd.read_csv(os.path.join(args.src, "csv", "ESSData_v3__ESS_cost_model.csv")).set_index("item")[args.ess_cost_case]
+assert cm.notna().all(), "ESS_cost_model has empty values"
 ess_par = pd.DataFrame([
     dict(item="c_power_usd_per_mw_yr", value=float(cm["c^P (model units)"]), unit="$/MW-yr"),
     dict(item="c_energy_usd_per_mwh_yr", value=float(cm["c^E (model units)"]), unit="$/MWh-yr"),
@@ -228,14 +228,14 @@ ess_par = pd.DataFrame([
     dict(item="pumped_storage_round_trip_eff", value=0.75, unit="fraction"),
 ])
 
-src("ESSData_v4", "Existing", "zone, type, power_mw", "storage already in service, by zone; type battery (includes one 20 MW "
-    "flywheel in zone A) or pumped storage", "MW", "existing battery and pumped-storage power; batteries count toward the goals",
-    f"{GB} Tables III-2a / III-2b (unit types ES, PS)", "data_v3 ESSData ESS_existing summed by zone and type", "verified")
+src("ESSData_v4", "Existing", "zone, type, power_mw", "storage taken as given in 2030, by zone: units in service (nameplate) plus the two "
+    "committed batteries in zone J (Astoria Energy Storage 100 MW, Arthur Kill Energy Storage 1 15 MW). Type battery (includes one "
+    "20 MW flywheel in zone F) or pumped storage", "MW", "existing battery and pumped-storage power; batteries count toward the goals",
+    f"in service: {GB} Tables III-2a / III-2b (unit types ES, PS). Committed: NYISO Short-Term Reliability Process report 2026-04-15 "
+    f"(selected solutions); {GB} Table IV-1a (zone, duration). All other queue projects are left out: the model decides new storage",
+    "data_v3 ESSData ESS_existing summed by zone and type (column status says in service or committed)", "verified")
 src("ESSData_v4", "Existing", "energy_mwh", "energy capacity", "MWh", "state-of-charge limit of existing storage",
-    "assumed duration: 4 h batteries, 10 h pumped storage (the Gold Book gives MW only)", "power_mw x assumed duration", "assumption")
-src("ESSData_v4", "Candidate", "zone, queue_mw", "proposed storage projects with COD <= 2029, total by zone", "MW",
-    "upper bound of new storage per zone: x_max = max(2 x queue_mw, 500 MW) (rule set in model/config.py, assumption)",
-    f"{GB} Table IV-1a (proposed projects as of 2026-03-15)", "data_v3 ESSData ESS_planned, power_mw summed by zone", "verified list")
+    "assumed duration: 4 h batteries, 10 h pumped storage (the Gold Book gives MW only); committed batteries: 4 h as listed in Table IV-1a", "power_mw x duration", "assumption")
 src("ESSData_v4", "Goals", "area = NYCA, min_battery_mw", "statewide storage goal", "MW",
     "existing batteries + new storage >= goal (pumped storage not counted)", gs_src,
     "copied from data_v3 GoalData Goals (nys_statutory_2030)", "verified")
@@ -269,7 +269,7 @@ BOOKS = {
     "REData_v4": re,
     "GenData_v4": {"Generators": gen, "FuelLimit": fuel},
     "NetData_v4": {"Lines": lines, "InterfaceGroups": groups},
-    "ESSData_v4": {"Existing": existing, "Candidate": cand, "Goals": goals, "Parameters": ess_par},
+    "ESSData_v4": {"Existing": existing, "Goals": goals, "Parameters": ess_par},
     "DataSources_v4": {"Sources": pd.DataFrame(SRC), "Lines_detail": lines_detail},
 }
 for book, sheets in BOOKS.items():
@@ -290,4 +290,10 @@ for book, sheets in BOOKS.items():
         continue
     for name in sheets:
         assert ((S.workbook == book) & (S.sheet == name)).any(), (book, name)
+for book, sheets in BOOKS.items():          # no empty value may reach the model inputs
+    if book == "DataSources_v4":
+        continue
+    for name, df in sheets.items():
+        bad = df.drop(columns=[c for c in ("cost_oil_usd_per_mwh",) if c in df.columns]).isna().sum().sum()
+        assert bad == 0, f"{book} {name}: {bad} empty values"
 print("generators:", len(gen), "blocks,", round(gen.pmax_winter_mw.sum()), "MW winter | lines:", len(lines), "| groups:", len(groups))

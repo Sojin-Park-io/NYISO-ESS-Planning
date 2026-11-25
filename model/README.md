@@ -56,7 +56,7 @@ python -m model.plot_siting results/DET_S4_... --style schematic                
 
 First stage (MILP): `v_z` binary siting, `xP_z`, `xE_z` Li-ion power and energy per zone
 
-- `x_min * v_z <= xP_z <= x_max_z * v_z`, `tau_min * xP_z <= xE_z <= tau_max * xP_z`
+- `x_min * v_z <= xP_z <= x_max_z * v_z` (no `x_max` by default: a large constant; set `x_max_by_zone` to limit a zone), `tau_min * xP_z <= xE_z <= tau_max * xP_z`
 - optional: number of sites, statewide goal (3 GW, existing batteries count), zonal goals (J 500 MW, K 750 MW)
 - cost: `C_fix_z * v_z + c_P * xP_z + c_E * xE_z` (annualised, ESSData `ESS_cost_model`)
 
@@ -76,12 +76,11 @@ Not included (by decision): operating reserves, unit commitment / minimum output
 
 ## Checks printed after every run
 
-objective recomputed from the solution, zones at > 80% of `x_max` (siting limit may bind), hours with
+objective recomputed from the solution, zones at > 80% of `x_max` (only when `x_max_by_zone` is set), hours with
 simultaneous charge and discharge, zonal balance residual, hours where the fuel limit binds, line utilisation.
 
 ## Open assumptions to decide (config.py)
 
 - `site_fixed_cost_usd_per_yr` (now 0: the siting binaries only act through `x_min`).
   Grid connection is already inside `c_P`, so `C_fix` should hold land / permitting only.
-- `x_max_rule` (now max(2 x queue MW, 500 MW) per zone).
 - generator costs use one constant 2030 fuel price per region (NYISO 2023-2042 Outlook forecast, annual mean) for every hour; no seasonal or storm price spikes.
