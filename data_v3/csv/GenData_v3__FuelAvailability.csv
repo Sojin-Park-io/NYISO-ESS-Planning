@@ -5,9 +5,9 @@ IRM 2026-27 FBC special sensitivity,3,"24,000-25,000",24000.0,25000.0,2550.0,117
 IRM 2026-27 FBC special sensitivity,4,"23,000-24,000",23000.0,24000.0,4200.0,11700.0,15900.0,19720.0,NYSRC ICS Jan 2026 'Winter Fuel Availability Constraints' Table
 IRM 2026-27 FBC special sensitivity,5,"22,000-23,000",22000.0,23000.0,5575.0,11700.0,17275.0,19720.0,NYSRC ICS Jan 2026 'Winter Fuel Availability Constraints' Table
 IRM 2026-27 FBC special sensitivity,6,"<22,000 (no constraint)",,22000.0,,,,,NYSRC ICS Jan 2026 'Winter Fuel Availability Constraints' Table
-IRM 2027-28 PBC,1,>106.25% of baseline winter peak,,,675.0,11550.0,12225.0,20726.0,"NYISO final recommendations to NYSRC ICS 2026-07-08 (slide 6); gas + 11,550 oil = total checked"
-IRM 2027-28 PBC,2,105% +/-1.25%,,,1350.0,11550.0,12900.0,,"NYISO final recommendations to NYSRC ICS 2026-07-08 (slide 6); gas + 11,550 oil = total checked"
-IRM 2027-28 PBC,3,102.5% +/-1.25%,,,2775.0,11550.0,14325.0,,"NYISO final recommendations to NYSRC ICS 2026-07-08 (slide 6); gas + 11,550 oil = total checked"
-IRM 2027-28 PBC,4,100% +/-1.25%,,,4000.0,11550.0,15550.0,,"NYISO final recommendations to NYSRC ICS 2026-07-08 (slide 6); gas + 11,550 oil = total checked"
-IRM 2027-28 PBC,5,97.5% +/-1.25%,,,5050.0,11550.0,16600.0,,"NYISO final recommendations to NYSRC ICS 2026-07-08 (slide 6); gas + 11,550 oil = total checked"
-IRM 2027-28 PBC,6,<96.25% (no constraint),,,,,,,"NYISO final recommendations to NYSRC ICS 2026-07-08 (slide 6); gas + 11,550 oil = total checked"
+IRM 2027-28 PBC,1,>106.25% of baseline winter peak,,,675.0,11550.0,12225.0,20726.0,NYISO final recommendations to NYSRC ICS 2026-07-08 (slide 5; all values checked against the PDF in data_raw/nysrc on 2026-11-24)
+IRM 2027-28 PBC,2,105% +/-1.25%,,,1350.0,11550.0,12900.0,,NYISO final recommendations to NYSRC ICS 2026-07-08 (slide 5; all values checked against the PDF in data_raw/nysrc on 2026-11-24)
+IRM 2027-28 PBC,3,102.5% +/-1.25%,,,2775.0,11550.0,14325.0,,NYISO final recommendations to NYSRC ICS 2026-07-08 (slide 5; all values checked against the PDF in data_raw/nysrc on 2026-11-24)
+IRM 2027-28 PBC,4,100% +/-1.25%,,,4000.0,11550.0,15550.0,,NYISO final recommendations to NYSRC ICS 2026-07-08 (slide 5; all values checked against the PDF in data_raw/nysrc on 2026-11-24)
+IRM 2027-28 PBC,5,97.5% +/-1.25%,,,5050.0,11550.0,16600.0,,NYISO final recommendations to NYSRC ICS 2026-07-08 (slide 5; all values checked against the PDF in data_raw/nysrc on 2026-11-24)
+IRM 2027-28 PBC,6,<96.25% (no constraint),,,,,,,NYISO final recommendations to NYSRC ICS 2026-07-08 (slide 5; all values checked against the PDF in data_raw/nysrc on 2026-11-24)

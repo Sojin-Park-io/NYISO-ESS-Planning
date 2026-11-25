@@ -384,7 +384,7 @@ fuel_tiers = pd.DataFrame([
 ], columns=["case", "tier", "load_condition", "nyca_load_min_mw", "nyca_load_max_mw", "available_gas_mw", "available_oil_mw",
             "total_available_fuel_mw", "modeled_capacity_mw"])
 fuel_tiers["source"] = np.where(fuel_tiers.case.str.startswith("IRM 2026"), "NYSRC ICS Jan 2026 'Winter Fuel Availability Constraints' Table",
-                                "NYISO final recommendations to NYSRC ICS 2026-07-08 (slide 6); gas + 11,550 oil = total checked")
+                                "NYISO final recommendations to NYSRC ICS 2026-07-08 (slide 5; all values checked against the PDF in data_raw/nysrc on 2026-11-24)")
 firm_fuel = pd.DataFrame([("ROS (Zone F only)", "F", 2.8, 3.5, 0.80), ("G-J locality excl. J", "G,H,I", 3.2, 4.8, 0.67),
                           ("NYC (Zone J)", "J", 7.6, 9.3, 0.82), ("Long Island (Zone K)", "K", 4.6, 5.2, 0.89), ("Total", "F-K", 18.3, 22.8, 0.80)],
                          columns=["area", "zones", "firm_fuel_elections_gw", "gas_oil_resources_gw", "firm_share"])
@@ -856,7 +856,7 @@ src("DemData", "WinterScenarios", "2 x 2 winter scenarios (intensity x duration)
 src("DemData", "EventShapes / EventsObserved", "cold-event envelopes and observed daily load", "NYISO Integrated Real-Time Actual Load, Dec 2022 and Jan-Feb 2026", "verified", "Elliott envelope lightly smoothed (Christmas)")
 src("DemData", "Targets2030_weather", "energy p10/p90, winter peak p10/p50/p90/p99", "2026 Gold Book Tables I-6a/b, I-7c/d/f", "verified", "")
 src("DemData", "SCR", "special case resources by zone", "2026 Gold Book Table I-17", "verified", "emergency demand response, winter 500.7 MW")
-src("GenData", "FuelAvailability", "winter fuel availability tiers (zones F-K)", "NYSRC ICS Jan 2026; NYISO final recommendations Jul 2026", "verified", "MW cap on gas/oil output vs NYCA load level")
+src("GenData", "FuelAvailability", "winter fuel availability tiers (zones F-K)", "NYISO for NYSRC ICS #318, Winter Fuel Availability Constraints Modeling: Final Recommendations, 2026-07-08, slides 3 (IRM 2026-27 FBC) and 5 (IRM 2027-28 PBC); PDF in data_raw/nysrc", "verified", "MW cap on gas/oil output vs NYCA load level. Source values are UCAP and are applied in the source as unit derates; percentages refer to the 2027-28 baseline winter peak and are applied here to the 2030-31 peak (assumption)")
 src("GenData", "FirmFuel", "firm fuel elections by locality", "NYSRC ICS Jan 2026", "verified", "")
 src("GenData", "NonMarket", "non-market generators (load modifiers)", "2026 Gold Book Table III-2b", "verified", "not dispatched: their output is already netted from load")
 src("REData", "Capacity / RE_2030_queue", "goldbook_queue_2029 scenario", "2026 Gold Book Table IV-1a wind/solar with COD <= 2029", "verified list / upper bound", "assumes every listed project is built")
@@ -923,7 +923,7 @@ BOOKS = {
   "README": readme("GenData - thermal and nuclear generators, NYISO zonal model", [
       "v3 (2026-11-17): unit list rebuilt from the 2026 Gold Book Table III-2a (market generators; zone totals = Table III-3b).",
       "    Retiring set by PTID from 2026 GB Tables IV-4/IV-5/IV-6 + NYISO STRP report. New sheets FuelAvailability, FirmFuel, NonMarket.",
-      "    Fuel prices: winter 2025-26 (unchanged from v2).",
+      "    Fuel prices: winter 2025-26 (unchanged from v2; superseded on 2026-11-24, see next line).",
       "v3 (2026-11-24): fuel prices -> NYISO 2023-2042 Outlook forecast, 2030 annual mean, constant all year (no price spikes).",
       "GenData: one row per 2026 Gold Book unit row (several rows can share a PTID). Cost function: cost($/h) = cost_c0 + cost_c1 * p (cost_c2 = 0).",
       "Retiring: same gen_id index as GenData. retire_by_2029 = 1 means confirmed out of service before 2030.",
