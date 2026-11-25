@@ -214,8 +214,8 @@ def goal(item):
     return float(r["value"]), str(r["source"])
 
 
-gs, gs_src = goal("nys_statutory_2030"); gj, gj_src = goal("nyc_city_goal_2025"); gk, gk_src = goal("lipa_long_island_2030")
-goals = pd.DataFrame(dict(area=["NYCA", "J", "K"], min_battery_mw=[gs, gj, gk]))
+gs, gs_src = goal("nys_psc_bulk_new_2030")
+goals = pd.DataFrame(dict(area=["NYCA"], min_new_storage_mw=[gs]))
 # ESS_cost_model holds Excel formulas in the workbook (no stored values until Excel recalculates), so read its csv copy
 cm = pd.read_csv(os.path.join(args.src, "csv", "ESSData_v3__ESS_cost_model.csv")).set_index("item")[args.ess_cost_case]
 assert cm.notna().all(), "ESS_cost_model has empty values"
@@ -236,14 +236,14 @@ src("ESSData_v4", "Existing", "zone, type, power_mw", "storage taken as given in
     "data_v3 ESSData ESS_existing summed by zone and type (column status says in service or committed)", "verified")
 src("ESSData_v4", "Existing", "energy_mwh", "energy capacity", "MWh", "state-of-charge limit of existing storage",
     "assumed duration: 4 h batteries, 10 h pumped storage (the Gold Book gives MW only); committed batteries: 4 h as listed in Table IV-1a", "power_mw x duration", "assumption")
-src("ESSData_v4", "Goals", "area = NYCA, min_battery_mw", "statewide storage goal", "MW",
-    "existing batteries + new storage >= goal (pumped storage not counted)", gs_src,
-    "copied from data_v3 GoalData Goals (nys_statutory_2030)", "verified")
-src("ESSData_v4", "Goals", "area = J, min_battery_mw", "New York City goal", "MW", "existing batteries + new storage in J >= goal",
-    gj_src + " (a 2025 target, used as the 2030 floor)", "copied from data_v3 GoalData Goals (nyc_city_goal_2025)",
-    "verified value / use as 2030 floor is an assumption")
-src("ESSData_v4", "Goals", "area = K, min_battery_mw", "Long Island goal", "MW", "existing batteries + new storage in K >= goal",
-    gk_src, "copied from data_v3 GoalData Goals (lipa_long_island_2030)", "verified")
+src("ESSData_v4", "Goals", "area = NYCA, min_new_storage_mw", "statewide goal for NEW bulk storage by 2030", "MW",
+    "sum of new storage power over all zones >= goal (existing and committed storage do not count)",
+    gs_src + ". New York's 6 GW by 2030 goal = 1.3 GW being procured or under contract + 4.7 GW new, of which 3,000 MW bulk, "
+    "1,500 MW retail and 200 MW residential. Links: https://www.nyserda.ny.gov/About/Newsroom/2024-Announcements/2024_06_20-Governor-Hochul-Announces-Approval-Of-New-Yorks-Nation-Leading ; https://www.nyserda.ny.gov/All-Programs/Energy-Storage-Program",
+    "copied from data_v3 GoalData Goals (nys_psc_bulk_new_2030). Only the bulk part is used: retail and residential storage "
+    "connect to the distribution system or sit behind the meter, outside a zonal transmission model. No zonal goals "
+    "(NYC 500 MW is a 2025 goal, Long Island 750 MW a non-binding load share; both kept in data_v3 for reference)",
+    "verified value / choice of the bulk part is a modelling decision")
 ATB = "NREL 2025 Annual Technology Baseline v2, Utility-Scale Battery, Moderate scenario, year 2030, 2-10 h (2023 USD)"
 src("ESSData_v4", "Parameters", "c_power_usd_per_mw_yr", "annualised cost of Li-ion power capacity", "$/MW-yr",
     "first-stage investment cost of x^P",

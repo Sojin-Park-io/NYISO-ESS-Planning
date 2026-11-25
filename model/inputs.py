@@ -54,8 +54,8 @@ class ModelInputs:
     allow: np.ndarray               # (Z,) bool: new storage allowed
     tau_min: float
     tau_max: float
-    goal_state: float               # MW or nan
-    goal_zone: np.ndarray           # (Z,) MW, 0 = no goal
+    goal_state: float               # MW of new storage, statewide, or nan
+    goal_zone: np.ndarray           # (Z,) MW of new storage, 0 = no goal
     voll: float
     # winter fuel availability
     fuel_hours: np.ndarray          # (Tf,) hour indices where the limit applies
@@ -136,9 +136,9 @@ def build_inputs(cfg):
     if cfg["site_fixed_cost_by_zone"]:
         c_fix = np.array([cfg["site_fixed_cost_by_zone"].get(z, c) for z, c in zip(Z, c_fix)])
     allow = np.array([(z not in cfg["exclude_zones"]) and not cfg["no_new_storage"] for z in Z])
-    gd = D["ESSData"]["Goals"].set_index("area").min_battery_mw
+    gd = D["ESSData"]["Goals"].set_index("area").min_new_storage_mw      # goals on NEW storage power
     g_state = float(gd["NYCA"]) if cfg["goal_statewide_mw"] == "data" else cfg["goal_statewide_mw"]
-    g_zonal = {a: float(v) for a, v in gd.items() if a != "NYCA"} if cfg["goal_zonal_mw"] == "data" else (cfg["goal_zonal_mw"] or {})
+    g_zonal = cfg["goal_zonal_mw"] or {}
     goal_state = np.nan if (g_state is None or cfg["no_new_storage"]) else float(g_state)
     goal_zone = np.zeros(len(Z))
     if not cfg["no_new_storage"]:

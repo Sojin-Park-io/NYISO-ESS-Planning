@@ -669,17 +669,17 @@ G = []
 def goal(cat, item, zone, year, value, unit, status, source, note=""):
     G.append(dict(category=cat, item=item, zone=zone, year=year, value=value, unit=unit, status=status, source=source, note=note))
 # ESS installation goals only (statute / state, city, LIPA policy). Procurement awards and contracted MW are deliberately left out.
-goal("storage_goal", "nys_statutory_2030", "NYCA", 2030, 3000, "MW", "V", "NY Public Service Law s.74 (CLCPA); PSC Order 2025-03-21", "statutory floor")
-goal("storage_goal", "nys_psc_total_2030", "NYCA", 2030, 6000, "MW", "V", "PSC Order 2024-06-20 (Case 18-E-0130)", "6 GW = ~1.3 GW procured under 2018 order + 4.7 GW new")
-goal("storage_goal", "nys_psc_bulk_new_2030", "NYCA", 2030, 3000, "MW", "V", "PSC Order 2024-06-20", "transmission-connected, NYISO market; this is the part the zonal model builds")
+goal("storage_goal", "nys_statutory_2030", "NYCA", 2030, 3000, "MW", "V", "3 GW by 2030: CLCPA goal, set by the PSC under Public Service Law s.74 (Case 18-E-0130, Order 2018-12-13); s.74 itself gives no number", "earlier statewide goal, expanded to 6 GW in 2024; reference only (not a model input since 2026-11-24)")
+goal("storage_goal", "nys_psc_total_2030", "NYCA", 2030, 6000, "MW", "V", "PSC Order Establishing Updated Energy Storage Goal and Deployment Policy, 2024-06-20 (Case 18-E-0130); NYSERDA announcement 2024-06-20", "6 GW = 1.3 GW being procured or under contract + 4.7 GW new (3,000 bulk + 1,500 retail + 200 residential)")
+goal("storage_goal", "nys_psc_bulk_new_2030", "NYCA", 2030, 3000, "MW", "V", "PSC Order Establishing Updated Energy Storage Goal and Deployment Policy, 2024-06-20 (Case 18-E-0130): 3,000 MW of new bulk storage; NYSERDA announcement 2024-06-20", "MODEL INPUT: minimum NEW storage built by the model (bulk = transmission-connected, the part a zonal model represents)")
 goal("storage_goal", "nys_psc_retail_new_2030", "NYCA", 2030, 1500, "MW", "V", "PSC Order 2024-06-20; PSC Order 2025-02-13", "distribution-connected (community/C&I)")
 goal("storage_goal", "nys_psc_residential_new_2030", "NYCA", 2030, 200, "MW", "V", "PSC Order 2024-06-20; PSC Order 2025-02-13", "behind the meter")
 goal("storage_goal", "nys_interim_2025", "NYCA", 2025, 1500, "MW", "V", "PSC Order 2018-12-13", "historical interim goal")
 goal("storage_goal", "nys_state_energy_plan_2040", "NYCA", 2040, 9400, "MW", "V", "2025 State Energy Plan (as reported for the draft plan)", "long-term reference")
-goal("storage_goal", "nyc_city_goal_2025", "J", 2025, 500, "MW", "V", "NYCEDC press release 2024-05-16 (city target 500 MW installed by 2025)", "")
+goal("storage_goal", "nyc_city_goal_2025", "J", 2025, 500, "MW", "V", "NYCEDC press release 2024-05-16 (city near-term goal of 500 MW, by 2025)", "a 2025 goal; reference only (not a model input since 2026-11-24)")
 goal("storage_goal", "nyc_proposed_2030", "J", 2030, 2000, "MW", "A", "NYLCV / NYSEIA recommendations to Mayor Mamdani (Dec 2025); press reports it as a city target",
      "no official city document found; Roadmap analysis also implies ~2 GW in the five boroughs")
-goal("storage_goal", "lipa_long_island_2030", "K", 2030, 750, "MW", "V", "LIPA Integrated Resource Plan (approved 2024): storage up to 750 MW on Long Island", "LI load share (12.5%) of 6 GW")
+goal("storage_goal", "lipa_long_island_2030", "K", 2030, 750, "MW", "V", "LIPA Integrated Resource Plan (approved 2024): storage up to 750 MW on Long Island", "LI load share (12.5%) of 6 GW, not a binding target; reference only (not a model input since 2026-11-24)")
 goal("storage_goal", "federal_minimum", "US", 2030, np.nan, "MW", "none", "No federal storage deployment mandate; FERC Order 841 only opens wholesale markets", "use federal policy through the ITC instead")
 goal("storage_policy", "dac_benefit_share", "NYCA", 2030, 0.35, "fraction of benefits", "V", "PSC Order 2024-06-20 (NYSERDA program page)", "at least 35% of benefits to disadvantaged communities")
 goal("capacity_outlook", "battery_storage_outlook_base", "NYCA", 2035, 400, "MW", "V", "NYISO 2025-2044 Outlook Fig. 6, Base Case")

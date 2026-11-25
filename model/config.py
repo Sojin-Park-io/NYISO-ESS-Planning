@@ -27,9 +27,9 @@ DEFAULTS = dict(
     x_min_mw=50.0,                     # minimum size of a new installation [A]
     x_max_by_zone=None,                # None = no limit on new storage per zone; dict {zone: MW} limits the listed zones [A]
     n_max_sites=None,                  # maximum number of zones with new storage; None = no limit
-    # policy goals (installed battery power incl. existing batteries; pumped storage not counted) [D]
-    goal_statewide_mw="data",          # "data" = ESSData Goals NYCA row (3,000 MW); a number overrides; None = off
-    goal_zonal_mw="data",              # "data" = ESSData Goals zone rows (J 500, K 750 MW); a dict overrides; {} = off
+    # policy goal on NEW storage power (existing and committed storage do not count) [D]
+    goal_statewide_mw="data",          # "data" = ESSData Goals NYCA row (3,000 MW new bulk storage); a number overrides; None = off
+    goal_zonal_mw=None,                # no zonal goals by default; dict {zone: MW of new storage} for sensitivity runs
     exclude_zones=(),                  # zones where new storage is not allowed (counterfactual runs)
     no_new_storage=False,              # True = baseline without new storage (goals switched off)
 

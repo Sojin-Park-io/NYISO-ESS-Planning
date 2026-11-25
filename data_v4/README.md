@@ -19,7 +19,7 @@ Do not edit these files by hand: change `data_v3` (its build scripts) and run th
 | `NetData_v4` | `Lines` | 14 | zone-to-zone links with forward / reverse limits, summer and winter | transport network |
 | | `InterfaceGroups` | 4 | limits on sums of line flows | interface constraints |
 | `ESSData_v4` | `Existing` | 9 | storage taken as given in 2030 by zone, MW and MWh: units in service plus two committed batteries in J (NYISO STRP-selected, 115 MW) | existing storage operation; batteries count toward goals |
-| | `Goals` | 3 | minimum battery MW: NYCA, J, K | policy constraints (first stage) |
+| | `Goals` | 1 | minimum NEW storage power, statewide: 3,000 MW (bulk part of New York's 6 GW by 2030 goal) | policy constraint (first stage) |
 | | `Parameters` | 6 | annualised cost of power and energy capacity, efficiencies, duration range | investment cost and storage operation |
 | `DataSources_v4` | `Sources` | | one row per sheet / column: meaning, unit, use in the model, original source, how it was built, status | |
 | | `Lines_detail` | | source of each line and interface limit | |
