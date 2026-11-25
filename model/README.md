@@ -83,4 +83,5 @@ simultaneous charge and discharge, zonal balance residual, hours where the fuel 
 
 - `site_fixed_cost_usd_per_yr` (now 0: the siting binaries only act through `x_min`).
   Grid connection is already inside `c_P`, so `C_fix` should hold land / permitting only.
+- all costs are in 2023 US dollars (CPI-U conversion, `data_v3` GenData sheet `DollarYear`).
 - generator costs use one constant 2030 fuel price per region (NYISO 2023-2042 Outlook forecast, annual mean) for every hour; no seasonal or storm price spikes.

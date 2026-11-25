@@ -14,7 +14,7 @@ Do not edit these files by hand: change `data_v3` (its build scripts) and run th
 | | `Parameters` | 1 | value of lost load, $/MWh | penalty on unserved demand |
 | `REData_v4` | `RE_2030` | 8760 | hourly available wind + solar + hydro by zone, MW (base case) | free, curtailable supply; same in all scenarios |
 | | `RE_2030_CLCPA` | 8760 | same for the CLCPA 70 % renewable build | sensitivity case (`re_sheet`) |
-| `GenData_v4` | `Generators` | 66 | representative thermal / nuclear generators: zone, fuel class, winter and summer capability, cost, cost on oil | dispatch limits and generation cost |
+| `GenData_v4` | `Generators` | 63 | representative thermal / nuclear generators: zone, fuel class, winter and summer capability, cost, cost on oil | dispatch limits and generation cost |
 | | `FuelLimit` | 5 | winter fuel tiers: NYCA load threshold, gas cap, gas + oil cap (zones F-K) | fuel availability constraint, Dec-Feb |
 | `NetData_v4` | `Lines` | 14 | zone-to-zone links with forward / reverse limits, summer and winter | transport network |
 | | `InterfaceGroups` | 4 | limits on sums of line flows | interface constraints |
@@ -23,6 +23,9 @@ Do not edit these files by hand: change `data_v3` (its build scripts) and run th
 | | `Parameters` | 6 | annualised cost of power and energy capacity, efficiencies, duration range | investment cost and storage operation |
 | `DataSources_v4` | `Sources` | | one row per sheet / column: meaning, unit, use in the model, original source, how it was built, status | |
 | | `Lines_detail` | | source of each line and interface limit | |
+
+**All costs are in 2023 US dollars** (generation cost, storage cost, value of lost load). Fuel prices (2030 nominal), variable O&M
+(2019 / 2021 dollars) and nuclear cost (2018 dollars) are converted with the CPI-U; the factors are in `data_v3` GenData sheet `DollarYear`.
 
 Seasons: winter capability and winter line limits apply in Nov-Apr, summer values in May-Oct. The fuel limit applies in Dec-Feb.
 

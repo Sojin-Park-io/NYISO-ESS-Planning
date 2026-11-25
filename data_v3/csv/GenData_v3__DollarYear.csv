@@ -1,0 +1,8 @@
+year,cpi_u,factor_to_2023usd,basis,used_for
+2018,251.107,1.2134,"BLS CPI-U, all items, U.S. city average, annual average (1982-84=100)",nuclear cost (NYgrid-python)
+2019,255.657,1.1918,"BLS CPI-U, all items, U.S. city average, annual average (1982-84=100)",variable O&M (EPA Platform v6)
+2021,270.97,1.1245,"BLS CPI-U, all items, U.S. city average, annual average (1982-84=100)",variable O&M of IC engines (EIA AEO2022)
+2023,304.702,1.0,"BLS CPI-U, all items, U.S. city average, annual average (1982-84=100)",base year; storage costs (NREL 2025 ATB) need no conversion
+2024,313.689,0.9714,"BLS CPI-U, all items, U.S. city average, annual average (1982-84=100)",-
+2025,321.943,0.9464,"BLS CPI-U, all items, U.S. city average, annual average (1982-84=100)",last observed annual average
+2030,360.709,0.8447,projected: CPI 2025 x 1.023^(year-2025); 2.3 %/yr = all-urban CPI growth in the EIA AEO2023 Reference case (Table 20),"fuel prices (NYISO forecast, nominal 2030 dollars)"

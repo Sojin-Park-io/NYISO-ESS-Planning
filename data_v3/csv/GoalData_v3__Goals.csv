@@ -71,4 +71,4 @@ reserve,total_30min_LI,K,2026,540.0,MW,V,"NYISO Locational Reserve Requirements 
 economics,itc_48e_storage_rate,US,2030,0.3,fraction of capex,A,IRC s.48E as amended by OBBBA (Jul 2025): storage keeps full credit if construction begins by end-2033,30% base rate with prevailing wage assumed; domestic-content / energy-community adders and FEOC rules not applied
 economics,discount_rate_real,NYCA,2030,0.07,1/yr,A,modelling assumption,for the capital recovery factor
 economics,reserve_shortage_penalty,NYCA,2030,1000.0,$/MW-h,A,modelling assumption,c^RS in the formulation
-economics,value_of_lost_load,NYCA,2030,10000.0,$/MWh,A,modelling assumption,
+economics,value_of_lost_load,NYCA,2030,10000.0,$/MWh,A,modelling assumption,taken as 2023 dollars
