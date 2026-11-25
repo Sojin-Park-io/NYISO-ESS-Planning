@@ -265,7 +265,8 @@ src("ESSData_v4", "Parameters", "duration_min_h, duration_max_h", "allowed durat
     "copied from data_v3 ESSData ESS_cost_model", "verified")
 src("ESSData_v4", "Parameters", "pumped_storage_round_trip_eff", "round-trip efficiency of existing pumped storage", "fraction",
     "charge and discharge efficiency = square root",
-    "assumption, in line with NYS grid studies: "Quantifying the multi-scale and multi-resource impacts of large-scale adoption of renewable energy sources", arXiv:2307.11076, Sec. 4.4, models the Gilboa pumped hydro "
+    "assumption, in line with NYS grid studies: 'Quantifying the multi-scale and multi-resource impacts of large-scale adoption of "
+    "renewable energy sources', arXiv:2307.11076, Sec. 4.4, models the Gilboa pumped hydro "
     "plant with 75 % round-trip efficiency (and batteries with 85 %)", "set in this script", "assumption (literature value)")
 
 # ================================================================== write
