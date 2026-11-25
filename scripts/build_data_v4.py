@@ -91,7 +91,7 @@ for r in sc3.itertuples(index=False):
         + ("; synthetic combination (no observed NY event has both)" if r.scenario == "S4" else ""),
         "public data + scenario method (assumption)")
 src("DemData_v4", "Parameters", "voll_usd_per_mwh", "value of lost load", "$/MWh", "penalty on unserved demand",
-    str(voll_row["source"]), "copied from data_v3 GoalData Goals (value_of_lost_load)", "assumption")
+    str(voll_row["source"]) + " (taken as 2023 dollars)", "copied from data_v3 GoalData Goals (value_of_lost_load)", "assumption")
 
 # ================================================================== REData
 re = {s: rd("REData", s)[["timestamp"] + ZONES] for s in ("RE_2030", "RE_2030_CLCPA")}
@@ -145,15 +145,16 @@ src("GenData_v4", "Generators", "pmax_summer_mw", "summer capability (DMNC), sum
     "output limit in May-Oct", f"{GB} Table III-2a, summer capability", AGG, "verified")
 src("GenData_v4", "Generators", "cost_usd_per_mwh", "marginal cost on the primary fuel, average over the units weighted by "
     "winter capability", "$/MWh", "generation cost in the objective",
-    "unit cost = heat rate x fuel price + variable O&M. Heat rate: EPA CEMS fits in NYgrid-python gen_params_2024 / 2018, "
+    "ALL COSTS IN 2023 US DOLLARS. unit cost = heat rate x fuel price + variable O&M. Heat rate: EPA CEMS fits in NYgrid-python gen_params_2024 / 2018, "
     "NYgrid genInfo.csv, else a default by unit type (assumed). Fuel price: NYISO 2023-2042 System & Resource Outlook fuel "
-    "forecast, mean of the 52 weekly 2030 values by region (S16), constant all year. Variable O&M by plant type: EPA Platform v6 documentation Ch. 4 Table 4-8 (existing units; midpoint of the published range for CC and CT), IC engines from EIA AEO2022 EMM assumptions Table 3 (data_v3 GenData sheet VOM). "
+    "forecast, mean of the 52 weekly 2030 values by region (S16), constant all year, converted from 2030 nominal to 2023 dollars. Variable O&M by plant type: EPA Platform v6 documentation Ch. 4 Table 4-8 (existing units; midpoint of the published range for CC and CT), IC engines from EIA AEO2022 EMM assumptions Table 3 (data_v3 GenData sheet VOM), converted from 2019 / 2021 to 2023 dollars. Conversion: CPI-U (BLS) and 2.3 %/yr after 2025 (EIA AEO2023), data_v3 GenData sheet DollarYear. "
     "Nuclear: NYgrid-python 2018_profiles.xlsx Nuclear_GenCost",
     "data_v3 GenData cost_c1_usd_per_mwh (build_data_v3.py), then " + AGG, "public data + assumptions")
 src("GenData_v4", "Generators", "cost_oil_usd_per_mwh", "marginal cost of DUAL blocks when burning oil (empty for the others)",
     "$/MWh", "cost of the oil output of DUAL blocks", "same as cost_usd_per_mwh with the secondary-fuel price (No.2 oil)",
     "data_v3 GenData cost_c1_secondary_usd_per_mwh, then " + AGG, "public data + assumptions")
-FL = "NYISO final recommendations to NYSRC ICS, 2026-07-08, slide 6 (IRM 2027-28 PBC winter fuel availability constraints)"
+FL = ("NYISO for NYSRC ICS #318, Winter Fuel Availability Constraints Modeling: Final Recommendations, 2026-07-08, slide 5 "
+      "(IRM 2027-28 PBC); PDF in data_raw/nysrc (S17)")
 src("GenData_v4", "FuelLimit", "tier", "fuel availability tier (1 = tightest)", "-", "chosen each hour from the NYCA load", FL,
     f"data_v3 GenData FuelAvailability, case {args.fuel_case}", "verified")
 src("GenData_v4", "FuelLimit", "load_condition_pct_of_winter_peak", "tier definition in the source", "-", "information only", FL,
@@ -161,9 +162,12 @@ src("GenData_v4", "FuelLimit", "load_condition_pct_of_winter_peak", "tier defini
 src("GenData_v4", "FuelLimit", "nyca_load_above_mw", "the tier applies in Dec-Feb hours with NYCA demand above this value "
     "(highest tier whose threshold is exceeded); below the tier-5 value there is no limit", "MW", "tier lookup",
     FL + f"; baseline winter peak {peak:,.0f} MW = {GB} Table I-3b",
-    f"tier boundary (106.25, 103.75, 101.25, 98.75, 96.25 %) x {peak:,.0f} MW", "derived")
+    f"tier boundary (106.25, 103.75, 101.25, 98.75, 96.25 %) x {peak:,.0f} MW. The percentages are defined for the 2027-28 study "
+    "year; using them with the 2030-31 peak assumes the same fuel availability in 2030", "derived / assumption")
 src("GenData_v4", "FuelLimit", "gas_cap_mw", "limit on total gas-fired output in zones F-K", "MW",
-    "sum of GAS and DUAL (gas part) output in F-K <= cap", FL, "copied (available_gas_mw)", "verified")
+    "sum of GAS and DUAL (gas part) output in F-K <= cap", FL, "copied (available_gas_mw). In the source the values are UCAP and "
+    "are applied as unit derates in the reliability model; here they cap the total output (modelling choice). Applied in Dec-Feb "
+    "(model/config.py)", "verified value / use as an output cap is an assumption")
 src("GenData_v4", "FuelLimit", "gas_plus_oil_cap_mw", "limit on total gas + oil output in zones F-K", "MW",
     "sum of GAS, DUAL (gas and oil) and OIL output in F-K <= cap", FL, "copied (total_available_fuel_mw)", "verified")
 
@@ -260,8 +264,10 @@ src("ESSData_v4", "Parameters", "duration_min_h, duration_max_h", "allowed durat
     "duration_min x^P <= x^E <= duration_max x^P", "duration range covered by the NREL ATB cost data",
     "copied from data_v3 ESSData ESS_cost_model", "verified")
 src("ESSData_v4", "Parameters", "pumped_storage_round_trip_eff", "round-trip efficiency of existing pumped storage", "fraction",
-    "charge and discharge efficiency = square root", "assumption (no source document)",
-    "set in this script", "assumption")
+    "charge and discharge efficiency = square root",
+    "assumption, in line with NYS grid studies: 'Quantifying the multi-scale and multi-resource impacts of large-scale adoption of "
+    "renewable energy sources', arXiv:2307.11076, Sec. 4.4, models the Gilboa pumped hydro "
+    "plant with 75 % round-trip efficiency (and batteries with 85 %)", "set in this script", "assumption (literature value)")
 
 # ================================================================== write
 BOOKS = {

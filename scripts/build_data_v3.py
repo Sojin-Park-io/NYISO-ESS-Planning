@@ -74,21 +74,43 @@ SCEN_DEF = [("S1", "typical winter", "low", "short", None, None, 0.55),
             ("S4", "prolonged severe cold", "high", "long", "fern", "p99", 0.10)]
 # --- fuel CO2 factors, t CO2 / MMBtu. EPA GHG Emission Factors Hub 2025 (= 40 CFR 98 Table C-1)  [V]
 CO2_EF = {"NG": 0.05306, "FO2": 0.07396, "KER": 0.07520, "FO6": 0.07510, "MTE": 0.0, "REF": 0.0, "WD": 0.0, "UR": 0.0}
-# --- variable O&M ($/MWh) by plant type, from published tables (values as published, dollar year not adjusted)  [V]
+# --- one dollar year for all costs: 2023 USD (the year of the NREL ATB storage costs)  [V index / A projection]
+#     value in 2023$ = value x CPI(2023) / CPI(year of the value). CPI-U, all items, U.S. city average, annual average
+#     (1982-84 = 100), U.S. Bureau of Labor Statistics. Years after 2025: CPI grows 2.3 % per year, the average annual
+#     growth of the all-urban CPI in the EIA AEO2023 Reference case (Table 20, Macroeconomic Indicators), the outlook the
+#     NYISO fuel price forecast is based on.
+DOLLAR_YEAR = 2023
+CPI_U = {2018: 251.107, 2019: 255.657, 2021: 270.970, 2023: 304.702, 2024: 313.689, 2025: 321.943}
+CPI_LAST, CPI_GROWTH = 2025, 0.023
+CPI_SRC = "BLS CPI-U, all items, U.S. city average, annual average (1982-84=100)"
+CPI_PROJ = "projected: CPI 2025 x 1.023^(year-2025); 2.3 %/yr = all-urban CPI growth in the EIA AEO2023 Reference case (Table 20)"
+
+
+def cpi(year):
+    return CPI_U[year] if year <= CPI_LAST else CPI_U[CPI_LAST] * (1 + CPI_GROWTH) ** (year - CPI_LAST)
+
+
+def to_base(year):
+    """Factor that turns a value in dollars of `year` into DOLLAR_YEAR dollars."""
+    return CPI_U[DOLLAR_YEAR] / cpi(year)
+
+
+# --- variable O&M ($/MWh) by plant type, from published tables, converted to DOLLAR_YEAR dollars  [V]
 EPA_VOM = ("EPA Power Sector Modeling Platform v6 (Post-IRA 2022 Reference Case) documentation, Chapter 4, Table 4-8 "
            "'VOM Assumptions in v6', existing units, 2019$/MWh")
 EIA_VOM = ("EIA, Assumptions to the Annual Energy Outlook 2022: Electricity Market Module, Table 3 (Sargent & Lundy, Dec 2019), "
            "new units, 2021$/MWh")
-VOM_TABLE = [  # key, applies to, $/MWh, published value, source, rule
-    ("CC", "combined cycle (CC)", 3.08, "2.14 - 4.02", EPA_VOM, "Combined Cycle, no NOx control: midpoint of the published range"),
-    ("CT", "gas turbine and jet engine (GT, JE)", 5.57, "4.61 - 6.52", EPA_VOM, "Combustion Turbine, no NOx control: midpoint of the published range (5.565)"),
-    ("ST", "steam turbine on gas or oil (ST)", 0.88, "0.88", EPA_VOM, "Oil/gas Steam, no NOx control (consumables only)"),
-    ("WASTE", "refuse and landfill gas (fuel REF, MTE; any unit type)", 6.94, "6.94", EPA_VOM, "Landfill Gas / Municipal Solid Waste"),
-    ("IC", "internal combustion on gas or oil (IC)", 5.96, "5.96", EIA_VOM, "Internal combustion engine (the EPA table has no IC row)"),
-    ("NUC", "nuclear (NB, NP)", np.nan, "1.25 - 2.83 by plant", "NYgrid-python data/thermal/2018_profiles.xlsx, sheet Nuclear_GenCost",
-     "plant-specific cost used as the whole generation cost (unchanged)"),
+VOM_TABLE = [  # key, applies to, value in its own dollar year, dollar year, published value, source, rule
+    ("CC", "combined cycle (CC)", 3.08, 2019, "2.14 - 4.02", EPA_VOM, "Combined Cycle, no NOx control: midpoint of the published range"),
+    ("CT", "gas turbine and jet engine (GT, JE)", 5.565, 2019, "4.61 - 6.52", EPA_VOM, "Combustion Turbine, no NOx control: midpoint of the published range"),
+    ("ST", "steam turbine on gas or oil (ST)", 0.88, 2019, "0.88", EPA_VOM, "Oil/gas Steam, no NOx control (consumables only)"),
+    ("WASTE", "refuse and landfill gas (fuel REF, MTE; any unit type)", 6.94, 2019, "6.94", EPA_VOM, "Landfill Gas / Municipal Solid Waste"),
+    ("IC", "internal combustion on gas or oil (IC)", 5.96, 2021, "5.96", EIA_VOM, "Internal combustion engine (the EPA table has no IC row)"),
+    ("NUC", "nuclear (NB, NP)", np.nan, 2018, "1.25 - 2.83 by plant", "NYgrid-python data/thermal/2018_profiles.xlsx, sheet Nuclear_GenCost",
+     "plant-specific cost used as the whole generation cost; taken as 2018 dollars (the year of the profile file, assumed)"),
 ]
-_V = {k: v for k, _, v, *_ in VOM_TABLE}
+NUC_DOLLAR_YEAR = 2018
+_V = {k: round(v * to_base(y), 2) for k, _, v, y, *_ in VOM_TABLE}
 VOM_BY_TYPE = {"CC": _V["CC"], "GT": _V["CT"], "JE": _V["CT"], "ST": _V["ST"], "IC": _V["IC"], "CG": _V["CC"]}
 WASTE_FUELS = ("REF", "MTE", "WD")
 # --- default heat rate (MMBtu/MWh), min-load ratio, ramp (fraction of Pmax per hour)  [A]; VOM from VOM_TABLE
@@ -238,6 +260,9 @@ fpw = pd.Series({
     "FO2_UPNY": fp30["DFO_UPNY"].mean(), "FO2_DSNY": fp30["DFO_DSNY"].mean(),
     "FO6_UPNY": fp30["RFO_UPNY"].mean(), "FO6_DSNY": fp30["RFO_DSNY"].mean()}).round(3)
 fpw["KER"] = fpw["FO2_DSNY"]          # [A] kerosene priced as distillate (one unit; the forecast has no kerosene series)
+fpw_nominal = fpw.copy()                # 2030 nominal dollars, as published
+FUEL_YEAR = 2030
+fpw = (fpw_nominal * to_base(FUEL_YEAR)).round(3)     # DOLLAR_YEAR dollars
 # kept for reference only: the 2021 annual means used by NYgrid (2017 CARIS Phase 1 forecast values for 2021)
 _fp21 = pd.read_csv(os.path.join(NGP, "from_nyiso", f"fuelPriceWeekly_{BASE_YEAR}.csv")).drop(columns=["TimeStamp"]).mean().round(3)
 def price(fuel, zone):
@@ -269,7 +294,7 @@ for _, r in th.iterrows():
                   pmax_summer_mw=ps, pmax_winter_mw=pw, in_service_date=str(r["in_service"])[:10],
                   net_energy_2025_gwh=r["net_energy_2025_gwh"], goldbook_note=r["notes"] if isinstance(r["notes"], str) else "")
     if ut in ("NB", "NP"):
-        c1 = round(float(nuc_cost.get(NUC_PTID.get(ptid, ""), 2.5)), 2)
+        c1 = round(float(nuc_cost.get(NUC_PTID.get(ptid, ""), 2.5)) * to_base(NUC_DOLLAR_YEAR), 2)
         rows.append(dict(common, pmin_mw=round(0.75 * pw, 1), heat_rate_c1_mmbtu_per_mwh=0.0, heat_rate_c0_mmbtu_per_h=0.0,
             fuel_price_usd_per_mmbtu=0.0, fuel_price_secondary_usd_per_mmbtu=np.nan, vom_usd_per_mwh=c1, cost_c2=0.0,
             cost_c1_usd_per_mwh=c1, cost_c0_usd_per_h=0.0, cost_c1_secondary_usd_per_mwh=np.nan, co2_t_per_mwh=0.0,
@@ -357,10 +382,16 @@ for i, (nm, z, ut, fu, mw, cod, s) in enumerate(NEWGEN):
     newgen.loc[len(newgen)] = d
 already = dead[["station_unit", "ptid", "zone", "unit_type", "fuel1", "nameplate_mw", "notes"]].rename(columns={"station_unit": "name"})
 nonmarket = GB26[GB26.table == "III-2b"].drop(columns=["ptid_num", "page"])
-vom_sheet = pd.DataFrame([dict(applies_to=a, vom_usd_per_mwh=v, published_value=pv, source=sr, rule=r) for _, a, v, pv, sr, r in VOM_TABLE])
-fuelp = pd.DataFrame({"fuel_region": fpw.index, "usd_per_mmbtu": fpw.values,
+vom_sheet = pd.DataFrame([dict(applies_to=a, vom_usd_per_mwh=_V[k], value_in_source_dollars=v, source_dollar_year=y, factor_to_2023usd=round(to_base(y), 4),
+                               published_value=pv, source=sr, rule=r) for k, a, v, y, pv, sr, r in VOM_TABLE])
+dollar_sheet = pd.DataFrame(
+    [dict(year=y, cpi_u=round(cpi(y), 3), factor_to_2023usd=round(to_base(y), 4), basis=(CPI_SRC if y <= CPI_LAST else CPI_PROJ),
+          used_for=u) for y, u in [(2018, "nuclear cost (NYgrid-python)"), (2019, "variable O&M (EPA Platform v6)"),
+                                   (2021, "variable O&M of IC engines (EIA AEO2022)"), (2023, "base year; storage costs (NREL 2025 ATB) need no conversion"),
+                                   (2024, "-"), (2025, "last observed annual average"), (2030, "fuel prices (NYISO forecast, nominal 2030 dollars)")]])
+fuelp = pd.DataFrame({"fuel_region": fpw.index, "usd_per_mmbtu": fpw.values, "usd_per_mmbtu_nominal_2030": fpw_nominal.values,
                       "usd_per_mmbtu_2021_nygrid_ref": [_fp21.get(i, np.nan) for i in fpw.index]})
-_FP_BASE = "NYISO 2023-2042 System & Resource Outlook fuel price forecast ($nominal), mean of the 52 weekly 2030 values"
+_FP_BASE = f"NYISO 2023-2042 System & Resource Outlook fuel price forecast ($nominal), mean of the 52 weekly 2030 values, x {to_base(FUEL_YEAR):.4f} to 2023 dollars (sheet DollarYear)"
 FP_BASIS = {"NG_A2E": _FP_BASE + " (NG_A-E)", "NG_F2I": _FP_BASE + " (NG_F-I)", "NG_J": _FP_BASE + " (NG_ZONEJ)", "NG_K": _FP_BASE + " (NG_ZONEK)",
             "FO2_UPNY": _FP_BASE + " (DFO_UPNY)", "FO2_DSNY": _FP_BASE + " (DFO_DSNY)",
             "FO6_UPNY": _FP_BASE + " (RFO_UPNY)", "FO6_DSNY": _FP_BASE + " (RFO_DSNY)",
@@ -384,7 +415,7 @@ fuel_tiers = pd.DataFrame([
 ], columns=["case", "tier", "load_condition", "nyca_load_min_mw", "nyca_load_max_mw", "available_gas_mw", "available_oil_mw",
             "total_available_fuel_mw", "modeled_capacity_mw"])
 fuel_tiers["source"] = np.where(fuel_tiers.case.str.startswith("IRM 2026"), "NYSRC ICS Jan 2026 'Winter Fuel Availability Constraints' Table",
-                                "NYISO final recommendations to NYSRC ICS 2026-07-08 (slide 6); gas + 11,550 oil = total checked")
+                                "NYISO final recommendations to NYSRC ICS 2026-07-08 (slide 5; all values checked against the PDF in data_raw/nysrc on 2026-11-24)")
 firm_fuel = pd.DataFrame([("ROS (Zone F only)", "F", 2.8, 3.5, 0.80), ("G-J locality excl. J", "G,H,I", 3.2, 4.8, 0.67),
                           ("NYC (Zone J)", "J", 7.6, 9.3, 0.82), ("Long Island (Zone K)", "K", 4.6, 5.2, 0.89), ("Total", "F-K", 18.3, 22.8, 0.80)],
                          columns=["area", "zones", "firm_fuel_elections_gw", "gas_oil_resources_gw", "firm_share"])
@@ -736,7 +767,7 @@ goal("economics", "itc_48e_storage_rate", "US", 2030, 0.30, "fraction of capex",
      "30% base rate with prevailing wage assumed; domestic-content / energy-community adders and FEOC rules not applied")
 goal("economics", "discount_rate_real", "NYCA", 2030, 0.07, "1/yr", "A", "modelling assumption", "for the capital recovery factor")
 goal("economics", "reserve_shortage_penalty", "NYCA", 2030, 1000, "$/MW-h", "A", "modelling assumption", "c^RS in the formulation")
-goal("economics", "value_of_lost_load", "NYCA", 2030, 10000, "$/MWh", "A", "modelling assumption")
+goal("economics", "value_of_lost_load", "NYCA", 2030, 10000, "$/MWh", "A", "modelling assumption", "taken as 2023 dollars")
 goals = pd.DataFrame(G)
 st = GB26[GB26.unit_type.isin(["ES", "PS"])]
 ess = pd.DataFrame(dict(name=st.station_unit, zone=st.zone, ptid=st.ptid, type=st.unit_type.map({"PS": "pumped storage", "ES": "battery/flywheel"}),
@@ -820,8 +851,9 @@ R1, R2 = "NYgrid-python (github.com/boyuan276/NYgrid-python)", "NYgrid (github.c
 src("GenData", "GenData", "unit list, zone, fuel, summer/winter capability", "2026 Gold Book Table III-2a (parsed from the PDF by parse_gb26.py; zone totals = Table III-3b)", "verified", "one row per Gold Book unit row; zero-capability units moved to AlreadyRetired; de-duplicated to one row per NYISO PTID; zero-capability units moved to AlreadyRetired")
 src("GenData", "GenData", "heat rate c1, c0", f"EPA CEMS regression fits in {R1} gen_params_2024/2018.xlsx; NYgrid genInfo.csv; else default by unit type", "public data + assumption", "capacity-weighted to PTID; 5-20 MMBtu/MWh sanity window; column heat_rate_source says which")
 src("GenData", "GenData", "cost_c1, cost_c0", "computed", "derived", "c1 = heat rate x fuel price + VOM; c0 = no-load heat x fuel price; cost(p) = c0 + c1 p")
-src("GenData", "FuelPrice", "fuel price by region", "NYISO 2023-2042 System & Resource Outlook Forecasts.xlsx (Fuel_NG_Weekly, Fuel_DFO+RFO_Weekly), 2030", "verified", "annual mean of the 52 weekly 2030 values, constant for all hours and scenarios; KER = FO2")
-src("GenData", "GenData / VOM", "variable O&M", "EPA Platform v6 documentation Ch. 4 Table 4-8 (existing units, 2019$); IC engines: EIA AEO2022 EMM assumptions Table 3 (2021$)", "verified values / midpoint of ranges assumed", "see sheet VOM; dollar years not adjusted")
+src("GenData", "FuelPrice", "fuel price by region", "NYISO 2023-2042 System & Resource Outlook Forecasts.xlsx (Fuel_NG_Weekly, Fuel_DFO+RFO_Weekly), 2030", "verified value / assumed inflation after 2025", "annual mean of the 52 weekly 2030 values (nominal), converted to 2023 dollars (sheet DollarYear); constant for all hours and scenarios; KER = FO2")
+src("GenData", "DollarYear", "CPI-U factors to 2023 dollars", "BLS CPI-U annual averages 2018-2025; 2026-2030 at 2.3 %/yr (EIA AEO2023 Reference case, Table 20, all-urban CPI)", "verified index / assumed projection", "value in 2023$ = value x CPI(2023) / CPI(year)")
+src("GenData", "GenData / VOM", "variable O&M", "EPA Platform v6 documentation Ch. 4 Table 4-8 (existing units, 2019$); IC engines: EIA AEO2022 EMM assumptions Table 3 (2021$)", "verified values / midpoint of ranges assumed", "see sheet VOM; converted to 2023 dollars (sheet DollarYear)")
 src("GenData", "GenData", "pmin ratio default, ramp, default heat rate", "assumption by unit type", "assumption", "see DEF table in build_data_v3.py; not used by the planning model except the default heat rate")
 src("GenData", "GenData", "CO2 rate", "EPA GHG Emission Factors Hub 2025 x heat rate", "derived", "t/MWh = c1 x t CO2/MMBtu")
 src("GenData", "GenData", "nuclear units", "2026 Gold Book Table III-2a (capability); cost from NYgrid-python 2018_profiles.xlsx", "verified", "")
@@ -856,7 +888,7 @@ src("DemData", "WinterScenarios", "2 x 2 winter scenarios (intensity x duration)
 src("DemData", "EventShapes / EventsObserved", "cold-event envelopes and observed daily load", "NYISO Integrated Real-Time Actual Load, Dec 2022 and Jan-Feb 2026", "verified", "Elliott envelope lightly smoothed (Christmas)")
 src("DemData", "Targets2030_weather", "energy p10/p90, winter peak p10/p50/p90/p99", "2026 Gold Book Tables I-6a/b, I-7c/d/f", "verified", "")
 src("DemData", "SCR", "special case resources by zone", "2026 Gold Book Table I-17", "verified", "emergency demand response, winter 500.7 MW")
-src("GenData", "FuelAvailability", "winter fuel availability tiers (zones F-K)", "NYSRC ICS Jan 2026; NYISO final recommendations Jul 2026", "verified", "MW cap on gas/oil output vs NYCA load level")
+src("GenData", "FuelAvailability", "winter fuel availability tiers (zones F-K)", "NYISO for NYSRC ICS #318, Winter Fuel Availability Constraints Modeling: Final Recommendations, 2026-07-08, slides 3 (IRM 2026-27 FBC) and 5 (IRM 2027-28 PBC); PDF in data_raw/nysrc", "verified", "MW cap on gas/oil output vs NYCA load level. Source values are UCAP and are applied in the source as unit derates; percentages refer to the 2027-28 baseline winter peak and are applied here to the 2030-31 peak (assumption)")
 src("GenData", "FirmFuel", "firm fuel elections by locality", "NYSRC ICS Jan 2026", "verified", "")
 src("GenData", "NonMarket", "non-market generators (load modifiers)", "2026 Gold Book Table III-2b", "verified", "not dispatched: their output is already netted from load")
 src("REData", "Capacity / RE_2030_queue", "goldbook_queue_2029 scenario", "2026 Gold Book Table IV-1a wind/solar with COD <= 2029", "verified list / upper bound", "assumes every listed project is built")
@@ -923,7 +955,7 @@ BOOKS = {
   "README": readme("GenData - thermal and nuclear generators, NYISO zonal model", [
       "v3 (2026-11-17): unit list rebuilt from the 2026 Gold Book Table III-2a (market generators; zone totals = Table III-3b).",
       "    Retiring set by PTID from 2026 GB Tables IV-4/IV-5/IV-6 + NYISO STRP report. New sheets FuelAvailability, FirmFuel, NonMarket.",
-      "    Fuel prices: winter 2025-26 (unchanged from v2).",
+      "    Fuel prices: winter 2025-26 (unchanged from v2; superseded on 2026-11-24, see next line).",
       "v3 (2026-11-24): fuel prices -> NYISO 2023-2042 Outlook forecast, 2030 annual mean, constant all year (no price spikes).",
       "GenData: one row per 2026 Gold Book unit row (several rows can share a PTID). Cost function: cost($/h) = cost_c0 + cost_c1 * p (cost_c2 = 0).",
       "Retiring: same gen_id index as GenData. retire_by_2029 = 1 means confirmed out of service before 2030.",
@@ -934,10 +966,12 @@ BOOKS = {
       "NonMarket: Table III-2b load-modifier generators; their output is already netted from load, so they are not dispatched.",
       "FuelPrice: constant 2030 fuel prices used in cost_c1 (NYISO Outlook forecast, annual mean).",
       "VOM: variable O&M by plant type used in cost_c1, with the published source of each value (2026-11-24: replaces assumed values).",
+      "v3 (2026-11-24): all costs in 2023 US dollars. DollarYear: CPI-U factors used to convert fuel prices (2030 nominal), VOM (2019, 2021) and nuclear cost (2018).",
+      "    FuelPrice usd_per_mmbtu and VOM vom_usd_per_mwh are in 2023 dollars; the published values are in the columns next to them.",
       "v3 (2026-11-23): TempFOR removed (temperature is not modelled; cold-weather stress is represented through demand and FuelAvailability).",
       "Hydro, wind and solar are in REData. Pumped storage and batteries are in ESSData (ESS_existing).",
       "Units: MW, $/MWh, MMBtu/MWh, t CO2/MWh. See DataSources.xlsx for sources."]),
-  "GenData": gen, "Retiring": ret, "NewGen": newgen, "AlreadyRetired": already, "FuelPrice": fuelp, "VOM": vom_sheet, "FuelAvailability": fuel_tiers,
+  "GenData": gen, "Retiring": ret, "NewGen": newgen, "AlreadyRetired": already, "FuelPrice": fuelp, "VOM": vom_sheet, "DollarYear": dollar_sheet, "FuelAvailability": fuel_tiers,
   "FirmFuel": firm_fuel, "NonMarket": nonmarket},
  "NetData": {
   "README": readme("NetData - zonal transmission network (zones A-K)", [

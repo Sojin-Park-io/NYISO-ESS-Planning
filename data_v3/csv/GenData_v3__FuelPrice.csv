@@ -1,10 +1,10 @@
-fuel_region,usd_per_mmbtu,usd_per_mmbtu_2021_nygrid_ref,basis
-NG_A2E,2.416,4.163,"NYISO 2023-2042 System & Resource Outlook fuel price forecast ($nominal), mean of the 52 weekly 2030 values (NG_A-E)"
-NG_F2I,3.008,5.028,"NYISO 2023-2042 System & Resource Outlook fuel price forecast ($nominal), mean of the 52 weekly 2030 values (NG_F-I)"
-NG_J,3.16,4.41,"NYISO 2023-2042 System & Resource Outlook fuel price forecast ($nominal), mean of the 52 weekly 2030 values (NG_ZONEJ)"
-NG_K,3.331,4.831,"NYISO 2023-2042 System & Resource Outlook fuel price forecast ($nominal), mean of the 52 weekly 2030 values (NG_ZONEK)"
-FO2_UPNY,18.777,20.099,"NYISO 2023-2042 System & Resource Outlook fuel price forecast ($nominal), mean of the 52 weekly 2030 values (DFO_UPNY)"
-FO2_DSNY,18.777,20.099,"NYISO 2023-2042 System & Resource Outlook fuel price forecast ($nominal), mean of the 52 weekly 2030 values (DFO_DSNY)"
-FO6_UPNY,14.085,15.263,"NYISO 2023-2042 System & Resource Outlook fuel price forecast ($nominal), mean of the 52 weekly 2030 values (RFO_UPNY)"
-FO6_DSNY,14.085,15.263,"NYISO 2023-2042 System & Resource Outlook fuel price forecast ($nominal), mean of the 52 weekly 2030 values (RFO_DSNY)"
-KER,18.777,,assumed equal to FO2_DSNY (no kerosene series in the forecast)
+fuel_region,usd_per_mmbtu,usd_per_mmbtu_nominal_2030,usd_per_mmbtu_2021_nygrid_ref,basis
+NG_A2E,2.041,2.416,4.163,"NYISO 2023-2042 System & Resource Outlook fuel price forecast ($nominal), mean of the 52 weekly 2030 values, x 0.8447 to 2023 dollars (sheet DollarYear) (NG_A-E)"
+NG_F2I,2.541,3.008,5.028,"NYISO 2023-2042 System & Resource Outlook fuel price forecast ($nominal), mean of the 52 weekly 2030 values, x 0.8447 to 2023 dollars (sheet DollarYear) (NG_F-I)"
+NG_J,2.669,3.16,4.41,"NYISO 2023-2042 System & Resource Outlook fuel price forecast ($nominal), mean of the 52 weekly 2030 values, x 0.8447 to 2023 dollars (sheet DollarYear) (NG_ZONEJ)"
+NG_K,2.814,3.331,4.831,"NYISO 2023-2042 System & Resource Outlook fuel price forecast ($nominal), mean of the 52 weekly 2030 values, x 0.8447 to 2023 dollars (sheet DollarYear) (NG_ZONEK)"
+FO2_UPNY,15.862,18.777,20.099,"NYISO 2023-2042 System & Resource Outlook fuel price forecast ($nominal), mean of the 52 weekly 2030 values, x 0.8447 to 2023 dollars (sheet DollarYear) (DFO_UPNY)"
+FO2_DSNY,15.862,18.777,20.099,"NYISO 2023-2042 System & Resource Outlook fuel price forecast ($nominal), mean of the 52 weekly 2030 values, x 0.8447 to 2023 dollars (sheet DollarYear) (DFO_DSNY)"
+FO6_UPNY,11.898,14.085,15.263,"NYISO 2023-2042 System & Resource Outlook fuel price forecast ($nominal), mean of the 52 weekly 2030 values, x 0.8447 to 2023 dollars (sheet DollarYear) (RFO_UPNY)"
+FO6_DSNY,11.898,14.085,15.263,"NYISO 2023-2042 System & Resource Outlook fuel price forecast ($nominal), mean of the 52 weekly 2030 values, x 0.8447 to 2023 dollars (sheet DollarYear) (RFO_DSNY)"
+KER,15.862,18.777,,assumed equal to FO2_DSNY (no kerosene series in the forecast)

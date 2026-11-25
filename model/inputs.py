@@ -106,7 +106,7 @@ def build_inputs(cfg):
     dual = (gen.fuel_class == "DUAL").values
     cost = gen.cost_usd_per_mwh.values.astype(float)
     cost_oil = np.where(dual, gen.cost_oil_usd_per_mwh.fillna(0).values, 0.0)
-    notes.append("generator costs use constant 2030 fuel prices (NYISO 2023-2042 Outlook forecast, annual mean) for every hour")
+    notes.append("all costs in 2023 US dollars; generator costs use constant 2030 fuel prices (NYISO 2023-2042 Outlook forecast, annual mean) for every hour")
 
     # ---- network (NetData: Lines, InterfaceGroups) --------------------------------------------------------------
     lines = D["NetData"]["Lines"].set_index("line_id")
