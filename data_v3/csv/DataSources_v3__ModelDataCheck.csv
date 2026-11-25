@@ -1,7 +1,7 @@
 symbol,meaning,stage,v3_location,status,note
 "c^P_z, c^E_z",annualised ESS power / energy cost by zone,1st,ESSData ESS_cost_model (NREL 2025 ATB Li-ion),ok / no zonal difference,"technology costs only, same in every zone; add a zonal cost multiplier for J/K (land, FDNY rules, underground interconnection)"
 CRF,capital recovery factor,1st,"ESSData ESS_cost_model (r, ITC, lifetime 15 yr)",assumed,7% real and 30% ITC are assumptions
-Xbar^P_z,max ESS power buildable in zone z (siting limit),1st,ESSData ESS_planned (queue MW by zone) as a proxy,proxy,no public siting-potential data by zone; queue MW or a multiple of it is the usual proxy
+Xbar^P_z,max ESS power buildable in zone z (siting limit),1st,-,not limited,no siting limit by default (decision 2026-11-24); x_max_by_zone in model/config.py for sensitivity runs
 "tau_min, tau_max",duration bounds,1st,ESSData ESS_cost_model (2-10 h),ok,
 "P^0_z, E^0_z",existing storage,1st/2nd,ESSData ESS_existing / ESS_existing_zone,ok,energy uses assumed 4 h / 10 h
 "P^tgt, zonal targets",installation goals,1st,Goals category storage_goal,ok,"statewide 3/6 GW, NYC 500 MW (2025) / 2 GW (proposed), LI 750 MW"

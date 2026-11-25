@@ -30,7 +30,7 @@ from gurobipy import GRB
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, ROOT)
 from model.config import DEFAULTS  # noqa: E402
-from model.inputs import build_inputs  # noqa: E402
+from model.inputs import build_inputs, X_BIG  # noqa: E402
 
 
 # ================================================================================================================
@@ -193,12 +193,15 @@ def report(X, sol, info, cfg, out_dir):
     for k, z in enumerate(Zn):
         rows.append(dict(zone=z, built=int(v[k]), power_mw=round(xP[k], 1), energy_mwh=round(xE[k], 1),
                          duration_h=round(xE[k] / xP[k], 2) if xP[k] > 1e-6 else 0.0, existing_battery_mw=X.bat_p0[k], existing_ps_mw=X.ps_p[k],
-                         x_max_mw=X.x_max[k], goal_mw=X.goal_zone[k]))
+                         x_max_mw=(X.x_max[k] if X.x_max[k] < X_BIG else np.nan), goal_mw=X.goal_zone[k]))
     sit = pd.DataFrame(rows)
     out(sit[sit.built == 1].to_string(index=False) if sit.built.sum() else "  none")
     out(f"  total {xP.sum():,.0f} MW / {xE.sum():,.0f} MWh in {int(v.sum())} zones")
-    head = [(z, xP[k] / X.x_max[k]) for k, z in enumerate(Zn) if X.x_max[k] > 0 and xP[k] > 0.8 * X.x_max[k]]
-    out(f"  [check] zones at > 80% of x_max (siting limit may bind): {[f'{z} {r:.0%}' for z, r in head] or 'none'}")
+    head = [(z, xP[k] / X.x_max[k]) for k, z in enumerate(Zn) if 0 < X.x_max[k] < X_BIG and xP[k] > 0.8 * X.x_max[k]]
+    if (X.x_max < X_BIG).any():
+        out(f"  [check] zones at > 80% of x_max (siting limit may bind): {[f'{z} {r:.0%}' for z, r in head] or 'none'}")
+    else:
+        out("  no siting limit per zone (x_max_by_zone = None)")
 
     T = len(X.ts); hs = X.hours_scale
     simul = np.minimum(ch, dis); n_sim = int((simul > 1e-3).sum())

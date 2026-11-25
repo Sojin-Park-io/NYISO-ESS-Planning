@@ -25,8 +25,7 @@ DEFAULTS = dict(
     site_fixed_cost_usd_per_yr=0.0,    # C^fix_z, annualised cost of opening a site, same for all zones [A] TODO
     site_fixed_cost_by_zone=None,      # optional dict {zone: $/yr} overriding the value above [A]
     x_min_mw=50.0,                     # minimum size of a new installation [A]
-    x_max_rule=("queue_multiple", 2.0, 500.0),   # Xbar_z = max(mult x ESSData Candidate queue_mw, floor) [A]
-    x_max_by_zone=None,                # optional dict {zone: MW} overriding the rule [A]
+    x_max_by_zone=None,                # None = no limit on new storage per zone; dict {zone: MW} limits the listed zones [A]
     n_max_sites=None,                  # maximum number of zones with new storage; None = no limit
     # policy goals (installed battery power incl. existing batteries; pumped storage not counted) [D]
     goal_statewide_mw="data",          # "data" = ESSData Goals NYCA row (3,000 MW); a number overrides; None = off
