@@ -75,10 +75,10 @@ def build_model(X, cfg):
     if cfg["n_max_sites"] is not None:
         m.addConstr(v.sum() <= cfg["n_max_sites"], name="n_sites")
     if not np.isnan(X.goal_state):
-        m.addConstr(xP.sum() + X.bat_p0.sum() >= X.goal_state, name="goal_state")
+        m.addConstr(xP.sum() >= X.goal_state, name="goal_state")
     gz = np.where(X.goal_zone > 0)[0]
     if len(gz):
-        m.addConstr(xP[gz] + X.bat_p0[gz] >= X.goal_zone[gz], name="goal_zone")
+        m.addConstr(xP[gz] >= X.goal_zone[gz], name="goal_zone")
 
     # ---- zonal power balance ----------------------------------------------------------------------------------------
     A_gen = np.zeros((Z, G)); A_gen[X.gen_zone, np.arange(G)] = 1

@@ -57,7 +57,7 @@ python -m model.plot_siting results/DET_S4_... --style schematic                
 First stage (MILP): `v_z` binary siting, `xP_z`, `xE_z` Li-ion power and energy per zone
 
 - `x_min * v_z <= xP_z <= x_max_z * v_z` (no `x_max` by default: a large constant; set `x_max_by_zone` to limit a zone), `tau_min * xP_z <= xE_z <= tau_max * xP_z`
-- optional: number of sites, statewide goal (3 GW, existing batteries count), zonal goals (J 500 MW, K 750 MW)
+- optional: number of sites, statewide goal (3 GW of new storage; existing and committed storage do not count), zonal goals (none by default)
 - cost: `C_fix_z * v_z + c_P * xP_z + c_E * xE_z` (annualised, ESSData `ESS_cost_model`)
 
 Operation (LP, every hour of the year)

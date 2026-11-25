@@ -97,8 +97,8 @@ $\overline{X}^{P}_z$ & Maximum new storage power capacity that can be built in z
 $N^{\max}$ & Maximum number of zones with new storage (optional) \\
 $\tau^{\min},\; \tau^{\max}$ & Minimum and maximum storage duration [h] \\
 $P^{0}_z,\; E^{0}_z$ & Existing storage power [MW] and energy [MWh] in zone $z$ \\
-$P^{\mathrm{tgt}}$ & Statewide storage deployment target [MW] (optional policy constraint) \\
-$P^{\mathrm{goal}}_z$ & Minimum installed storage power in zone $z\in\Z^{\mathrm{goal}}$ [MW] (optional policy constraint) \\
+$P^{\mathrm{tgt}}$ & Statewide target for new storage power [MW]: 3{,}000 MW, the bulk part of New York's 6 GW by 2030 goal (policy constraint) \\
+$P^{\mathrm{goal}}_z$ & Minimum new storage power in zone $z\in\Z^{\mathrm{goal}}$ [MW] (optional; not used in the base case) \\
 $B$ & Annualized investment budget [\$/yr] (optional) \\[4pt]
 \multicolumn{2}{@{}l}{\emph{Operation}}\\
 $\kappa$ & Weight converting operating cost of the simulated horizon to an annual basis \\
@@ -199,8 +199,8 @@ cold spells raise the value of storage.
 & \underline{X}^{P} v_z \le x^{P}_z \le \overline{X}^{P}_z v_z, \qquad v_z \in\{0,1\}, && \forall z\in\Z, \label{eq:inv-max}\\
 & \tau^{\min} x^{P}_z \le x^{E}_z \le \tau^{\max} x^{P}_z, && \forall z\in\Z, \label{eq:inv-dur}\\
 & \sum_{z\in\Z} v_z \le N^{\max}, && \text{(optional: number of sites)} \label{eq:inv-nsite}\\
-& P^{0}_z + x^{P}_z \ge P^{\mathrm{goal}}_z, && \forall z\in\Z^{\mathrm{goal}}\ \text{(optional: zonal goals)} \label{eq:inv-zgoal}\\
-& \sum_{z\in\Z}\left(P^{0}_z + x^{P}_z\right) \ge P^{\mathrm{tgt}}, && \text{(optional: statewide target)} \label{eq:inv-tgt}\\
+& x^{P}_z \ge P^{\mathrm{goal}}_z, && \forall z\in\Z^{\mathrm{goal}}\ \text{(optional: zonal goals)} \label{eq:inv-zgoal}\\
+& \sum_{z\in\Z} x^{P}_z \ge P^{\mathrm{tgt}}, && \text{(statewide target on new storage)} \label{eq:inv-tgt}\\
 & \sum_{z\in\Z}\left(C^{\mathrm{fix}}_z v_z + c^{P}_z x^{P}_z + c^{E}_z x^{E}_z\right) \le B. && \text{(optional: budget)} \label{eq:inv-bud}
 \end{align}
 Constraint \eqref{eq:inv-max} links sizing to siting: no capacity can be built
