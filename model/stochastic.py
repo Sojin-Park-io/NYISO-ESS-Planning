@@ -225,7 +225,9 @@ def report(Xs, scen, sol, info, cfg, out_dir, vss=None, timing=None):
         eev_eue = {s: float(vss["eev_sol"][f"shed|{s}"].sum() * hs) for s, _, _ in scen}
         out(f"  EUE with the deterministic investment {sum(prob * eev_eue[s] for s, _, prob in scen):,.1f} MWh/yr; by scenario "
             + ", ".join(f"{s} {x:,.1f}" for s, x in eev_eue.items()))
-        if np.isfinite(vss["rp_gap_usd"]) and vss["vss"] < vss["rp_gap_usd"]:
+        if abs(vss["vss"]) < 1.0:
+            out("  the deterministic investment is as good as the stochastic one: VSS = 0")
+        elif np.isfinite(vss["rp_gap_usd"]) and vss["vss"] < vss["rp_gap_usd"]:
             out(f"  [check] VSS is below the MIP gap of RP ({vss['rp_gap_usd']:,.0f} $/yr): not significant at mip_gap = {cfg['mip_gap']}; "
                 "lower mip_gap to resolve it")
         vss_json = dict(reference_scenario=vss["ref"], eev=vss["eev"], rp=vss["rp"], vss=vss["vss"], rp_gap_usd=vss["rp_gap_usd"],
