@@ -90,7 +90,8 @@ Each run writes `results/STO_<scenarios>_<tag>_<time>/` (git-ignored):
 
 **Size.** A full-year run has four times the operating variables of the deterministic model (about 5.7 million variables and
 3 million constraints), still with 11 binaries. It has only been run on short horizons so far (HiGHS, 7 and 28 days);
-the full-year run needs a full Gurobi licence and has not been timed. A short horizon scales the operating cost to a year
+the full-year run needs a full Gurobi licence and has not been timed. Every run prints the time of each step
+(`time (s): ...` in `summary.txt`, `timing_s` in `run.json`) and the total time at the end. A short horizon scales the operating cost to a year
 (x 8760 / hours), so a window around the cold event overstates the yearly cost of that event: use it to test, not to report.
 
 ## Siting map

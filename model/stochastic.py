@@ -117,10 +117,11 @@ def value_of_stochastic_solution(Xs, scen, cfg, rp_info, out_dir):
     fixed["xP"] = fixed["xP"] * fixed["v"]; fixed["xE"] = fixed["xE"] * fixed["v"]       # nothing in zones that are not opened
     m, V = build_model(Xs, scen, cfg, fixed=fixed)
     eev_sol, eev_info = solve(m, V, cfg, sub)
+    det_s, eev_s = det_info["runtime_s"], eev_info["runtime_s"]
     rp, eev = rp_info["objective"], eev_info["objective"]
     gap_usd = abs(rp - rp_info["bound"]) if np.isfinite(rp_info.get("bound", np.nan)) else np.nan
     return dict(ref=ref, det_objective=det_info["objective"], det_xP=fixed["xP"], det_xE=fixed["xE"], eev=eev, rp=rp, vss=eev - rp,
-                rp_gap_usd=gap_usd, eev_sol=eev_sol)
+                rp_gap_usd=gap_usd, eev_sol=eev_sol, det_runtime_s=det_s, eev_runtime_s=eev_s)
 
 
 # ================================================================================================================
@@ -130,7 +131,7 @@ def _line_util(X, f):
     return np.maximum(f / np.maximum(X.f_fwd, 1e-6), -f / np.maximum(X.f_rev, 1e-6))
 
 
-def report(Xs, scen, sol, info, cfg, out_dir, vss=None):
+def report(Xs, scen, sol, info, cfg, out_dir, vss=None, timing=None):
     X0 = Xs[scen[0][0]]; Zn = X0.zones; hs = X0.hours_scale
     gd = np.where(X0.dual)[0]; zp = np.where(X0.ps_p > 0)[0]
     v, xP, xE = np.round(sol["v"]), sol["xP"], sol["xE"]
@@ -231,6 +232,9 @@ def report(Xs, scen, sol, info, cfg, out_dir, vss=None):
                         det_power_mw=dict(zip(Zn, np.round(vss["det_xP"], 1).tolist())), det_energy_mwh=dict(zip(Zn, np.round(vss["det_xE"], 1).tolist())),
                         eue_det_investment_mwh=eev_eue)
 
+    if timing:
+        out("\ntime (s): " + ", ".join(f"{k} {x:,.0f}" for k, x in timing.items())
+            + (f"   (solver only: DET {vss['det_runtime_s']:,.0f}, EEV {vss['eev_runtime_s']:,.0f})" if vss is not None else ""))
     out("\nnotes: " + "; ".join(X0.notes[:-1] if cfg["fuel_constraint"] else X0.notes)
         + "; only the demand (and the fuel hours / caps that follow it) differs between scenarios")
     text = "\n".join(lines)
@@ -247,7 +251,7 @@ def report(Xs, scen, sol, info, cfg, out_dir, vss=None):
     with open(os.path.join(out_dir, "run.json"), "w") as fh:
         json.dump(dict(config=cfg_json, scenarios=[dict(scenario=s, label=lab, probability=p) for s, lab, p in scen],
                        info={k: (float(x) if isinstance(x, (int, float, np.floating)) else str(x)) for k, x in info.items()},
-                       investment=inv, generation=exp_gen, shedding=exp_shed, eue_mwh=float(edf.expected.sum()), vss=vss_json),
+                       investment=inv, generation=exp_gen, shedding=exp_shed, eue_mwh=float(edf.expected.sum()), vss=vss_json, timing_s=timing),
                   fh, indent=1, default=str)
     return sit, sdf
 
@@ -262,17 +266,26 @@ def run(cfg):
     Xs = build_scenario_inputs(cfg, scen)
     m, V = build_model(Xs, scen, cfg)
     m.update()
+    timing = {"read data and build model": time.time() - t0}
     print(f"scenarios: " + ", ".join(f"{s} ({p:.2f})" for s, _, p in scen))
     print(f"model: {m.NumVars:,} variables ({m.NumBinVars} binary), {m.NumConstrs:,} constraints, built in {time.time() - t0:.0f} s")
+    t1 = time.time()
     sol, info = solve(m, V, cfg, out_dir)
+    timing["solve"] = time.time() - t1
+    del m                                         # free the solver model before the VSS solves
+    t1 = time.time()
     vss = value_of_stochastic_solution(Xs, scen, cfg, info, out_dir) if cfg["vss"] else None
-    report(Xs, scen, sol, info, cfg, out_dir, vss)
+    if vss is not None:
+        timing["VSS (two more models)"] = time.time() - t1
+    timing["total before writing results"] = time.time() - t0
+    report(Xs, scen, sol, info, cfg, out_dir, vss, timing)
     try:                                          # siting map (model/plot_siting.py); links show the expected share of hours
         from model.plot_siting import plot_siting
         print("map:", plot_siting(out_dir))
     except Exception as exc:                      # a plotting problem must not lose the solved run
         print(f"[plot_siting] skipped: {exc!r}")
     print(f"\nresults in {out_dir}")
+    print(f"total time {time.time() - t0:,.0f} s (started {datetime.datetime.fromtimestamp(t0):%H:%M:%S}, finished {datetime.datetime.now():%H:%M:%S})")
     return Xs, sol, info, out_dir
 
 
