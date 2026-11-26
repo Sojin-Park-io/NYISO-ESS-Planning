@@ -1,0 +1,284 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{booktabs,longtable,array}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\Z}{\mathcal{Z}}
+\newcommand{\G}{\mathcal{G}}
+\newcommand{\T}{\mathcal{T}}
+\newcommand{\A}{\mathcal{A}}
+\newcommand{\K}{\mathcal{K}}
+\newcommand{\Om}{\Omega}
+\newcommand{\dis}{\mathrm{dis}}
+
+\title{Zonal Energy Storage Planning for the 2030 NYISO Grid:\\
+Extension with Locational Operating Reserves}
+\author{Cihang Huang \and Sojin Park\\[2pt]
+\small The University of Texas at Austin}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\noindent This document extends the formulation in
+\texttt{docs/nyiso\_storage\_planning.tex} (the \emph{base document}). The base
+models are unchanged. Everything below is \emph{added} to the operating problem
+of every scenario; sets, parameters and variables that are not defined here are
+those of the base document, and equations of the base document are cited by
+name, e.g.\ (bal) for the zonal power balance.
+The extension is implemented in \texttt{model/stochastic\_reserve.py} and reads
+\texttt{data\_v4/Reserve\_v4.xlsx} in addition to the base inputs.
+
+%======================================================================
+\section{What is added and why}
+%======================================================================
+In the base model the 11 zones have almost the same value of storage: the
+winter fuel limit caps the \emph{sum} of gas and oil output of zones F--K, so
+the scarce fuel can be moved to whichever zone is behind a congested link, and
+the siting of new storage is nearly arbitrary. The NYISO operating reserve
+requirements are locational and therefore restore a difference between zones.
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Product.} Only the 30-minute total reserve is modeled. NYISO
+        also requires 10-minute spinning and 10-minute total reserve; with
+        hourly steps and no unit commitment these cannot be told apart from
+        30-minute reserve. The 30-minute requirement is the largest of the
+        three in every region.
+  \item \textbf{Regions.} NYISO defines five nested reserve regions, not one
+        requirement per zone: NYCA (zones A--K), EAST (F--K), SENY (G--K), NYC
+        (J) and LI (K). Reserve held in zone J counts toward NYC, SENY, EAST and
+        NYCA at the same time.
+  \item \textbf{Requirement.} A requirement in MW for each region and hour.
+        NYCA, EAST and NYC are constant; SENY and LI depend on the hour of the
+        day.
+  \item \textbf{Suppliers.} Gas, dual-fuel and oil generators (unused
+        capability), batteries and pumped storage (unused discharge power backed
+        by stored energy). Nuclear, the ``other'' fuel class and renewables
+        provide none.
+  \item \textbf{Fuel.} In the hours of the winter fuel limit, reserve held on
+        gas and oil generators of zones F--K must fit under the same fuel caps
+        as their output. A generator without fuel is no reserve.
+  \item \textbf{Shortage.} A requirement may be missed. The missing MW are
+        priced with the NYISO Operating Reserve Demand Curves, which are step
+        functions of the MW short.
+\end{itemize}
+
+%======================================================================
+\section{Additional nomenclature}
+%======================================================================
+\renewcommand{\arraystretch}{1.15}
+
+\subsection*{Sets}
+\begin{longtable}{@{}p{0.20\textwidth}p{0.76\textwidth}@{}}
+$a \in \A$ & Reserve regions, $\A=\{\mathrm{NYCA},\mathrm{EAST},\mathrm{SENY},\mathrm{NYC},\mathrm{LI}\}$; $\Z_a\subseteq\Z$ are the zones of region $a$ \\
+$k \in \K_a$ & Steps of the demand curve of region $a$ \\
+$\G^{\mathrm{GO}} \subseteq \G$ & Generators that provide reserve and burn only gas (fuel class GAS); $\G^{\mathrm{GO}}_z$ in zone $z$ \\
+$\G^{\mathrm{OC}} \subseteq \G$ & Generators that provide reserve and can burn oil (fuel classes DUAL and OIL); $\G^{\mathrm{OC}}_z$ in zone $z$ \\
+\end{longtable}
+\noindent Generators of the other fuel classes (nuclear, other) are in neither
+set. $\G^{\mathrm{DF}}$, $\G^{\mathrm{gas}}$, $\G^{\mathrm{oil}}$,
+$\Z^{\mathrm{fuel}}$, $\Z^{H}$ and $\T^{\mathrm{fuel}}$ are as in the base
+document.
+
+\subsection*{Parameters}
+\begin{longtable}{@{}p{0.20\textwidth}p{0.76\textwidth}@{}}
+$R_{a,t}$ & 30-minute reserve requirement of region $a$ in hour $t$ [MW] \\
+$\overline{S}_{a,k}$ & Width of step $k$ of the demand curve of region $a$ [MW of shortage]; the last step is unbounded \\
+$c^{R}_{a,k}$ & Price of step $k$ [\$/MWh]; increasing in $k$ \\
+$\tau^{R}$ & Time for which storage must be able to deliver its reserve [h] \\
+$\varepsilon$ & Small cost on storage discharge [\$/MWh] (tie-break, see Section~\ref{sec:obj}) \\
+\end{longtable}
+
+\subsection*{Variables (per scenario; a superscript $\omega$ is added in the stochastic model)}
+\begin{longtable}{@{}p{0.20\textwidth}p{0.76\textwidth}@{}}
+$r^{\mathrm{GO}}_{z,t} \ge 0$ & Reserve on the gas-only generators of zone $z$ [MW] \\
+$r^{\mathrm{OC}}_{z,t} \ge 0$ & Reserve on the oil-capable generators of zone $z$ [MW] \\
+$r^{S}_{z,t} \ge 0$ & Reserve on the batteries of zone $z$, existing and new [MW] \\
+$r^{H}_{z,t} \ge 0$ & Reserve on pumped storage, $z\in\Z^{H}$ [MW] \\
+$s_{a,k,t} \ge 0$ & Shortage of region $a$ priced at step $k$ [MW] \\
+\end{longtable}
+
+\subsection*{Values}
+\begin{center}
+\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+ & NYCA & EAST & SENY & NYC & LI \\
+\midrule
+Zones & A--K & F--K & G--K & J & K \\
+$R_{a,t}$, HB 07--21 [MW] & 2{,}620 & 1{,}200 & 1{,}800 & 1{,}250 & 540 \\
+$R_{a,t}$, HB 06 and 22 [MW] & 2{,}620 & 1{,}200 & 1{,}550 & 1{,}250 & 405 \\
+$R_{a,t}$, HB 23--05 [MW] & 2{,}620 & 1{,}200 & 1{,}300 & 1{,}250 & 270 \\
+$c^{R}_{a,k}$ [\$/MWh] & 40 \ldots 750 & 40 & 500 & 25 & 25 \\
+\bottomrule
+\end{tabular}
+\end{center}
+HB is the hour beginning. The requirements are those of the NYISO Locational
+Reserve Requirements posting; the hours of the SENY requirement are given
+there, those of LI are not (only the range 270--540~MW) and are assumed to
+follow the SENY pattern. The prices are those of the NYISO Market Services
+Tariff, Rate Schedule~4, Section~15.4.7. The NYCA curve has nine steps over the
+last 655~MW of the requirement:
+\begin{center}
+\small
+\begin{tabular}{@{}lccccccccc@{}}
+\toprule
+MW short & 0--200 & --325 & --380 & --435 & --490 & --545 & --600 & --655 & $>$655 \\
+\midrule
+\$/MWh & 40 & 100 & 175 & 225 & 300 & 375 & 500 & 625 & 750 \\
+\bottomrule
+\end{tabular}
+\end{center}
+$\tau^{R}=1$~h and $\varepsilon=0.01$~\$/MWh are assumptions.
+
+%======================================================================
+\section{Constraints added to the operating problem}\label{sec:con}
+%======================================================================
+All constraints of the base document, (bal)--(ls), stay as they are.
+
+\paragraph{Generator headroom.} Reserve is unused capability. For all
+$z\in\Z$, $t\in\T$:
+\begin{align}
+& r^{\mathrm{GO}}_{z,t} \le \sum_{g\in\G^{\mathrm{GO}}_z}\left(\overline{P}_{g,t} - p_{g,t}\right), \label{eq:r-go}\\
+& r^{\mathrm{OC}}_{z,t} \le \sum_{g\in\G^{\mathrm{OC}}_z}\left(\overline{P}_{g,t} - p_{g,t}\right)
+   - \sum_{g\in\G^{\mathrm{OC}}_z\cap\G^{\mathrm{DF}}} p^{\mathrm{oil}}_{g,t}. \label{eq:r-oc}
+\end{align}
+One reserve variable per zone and group is enough because the generators of a
+group are interchangeable for reserve.
+
+\paragraph{Fuel limit on reserve.} For all $t\in\T^{\mathrm{fuel}}$:
+\begin{align}
+& \sum_{g\in\G^{\mathrm{gas}}} p_{g,t} + \sum_{z\in\Z^{\mathrm{fuel}}} r^{\mathrm{GO}}_{z,t}
+  \le \overline{\Gamma}^{\mathrm{gas}}_{t}, \label{eq:r-fuel-gas}\\
+& \sum_{g\in\G^{\mathrm{gas}}} p_{g,t} + \sum_{g\in\G^{\mathrm{oil}}} p_{g,t}
+  + \sum_{g\in\G^{\mathrm{gas}}\cap\G^{\mathrm{DF}}} p^{\mathrm{oil}}_{g,t}
+  + \sum_{z\in\Z^{\mathrm{fuel}}}\left(r^{\mathrm{GO}}_{z,t} + r^{\mathrm{OC}}_{z,t}\right)
+  \le \overline{\Gamma}^{\mathrm{tot}}_{t}. \label{eq:r-fuel-tot}
+\end{align}
+These are the fuel constraints (fuel-gas) and (fuel-tot) of the base document
+with the reserve added on the left-hand side, so they replace them in the
+fuel hours. Reserve on a gas-only generator must be deliverable on gas
+\eqref{eq:r-fuel-gas}; reserve on an oil-capable generator can be delivered on
+oil and counts only under the total cap \eqref{eq:r-fuel-tot}.
+
+\paragraph{Storage.} Reserve is unused discharge power, and the energy to
+deliver it for $\tau^{R}$ hours must be in the store. For all $z\in\Z$,
+$t\in\T$:
+\begin{align}
+& q^{\dis}_{z,t} + r^{S}_{z,t} \le P^{0}_z + x^{P}_z, \label{eq:r-bat-p}\\
+& \tau^{R}\, r^{S}_{z,t} \le \eta\, e_{z,t}, \label{eq:r-bat-e}
+\end{align}
+and for all $z\in\Z^{H}$, $t\in\T$:
+\begin{equation}\label{eq:r-ps}
+q^{\dis,H}_{z,t} + r^{H}_{z,t} \le P^{H}_z, \qquad \tau^{R}\, r^{H}_{z,t} \le \eta^{H} e^{H}_{z,t}.
+\end{equation}
+Constraint \eqref{eq:r-bat-p} replaces the discharge limit in (es-p) of the base
+document. Through $x^{P}_z$ and, via $e_{z,t}\le E^{0}_z+x^{E}_z$, through
+$x^{E}_z$, the reserve of new storage depends on the investment; this is how
+the reserve requirement enters the siting decision.
+
+\paragraph{Requirement of each region.} For all $a\in\A$, $t\in\T$:
+\begin{align}
+& \sum_{z\in\Z_a}\left(r^{\mathrm{GO}}_{z,t} + r^{\mathrm{OC}}_{z,t} + r^{S}_{z,t}\right)
+  + \sum_{z\in\Z_a\cap\Z^{H}} r^{H}_{z,t}
+  + \sum_{k\in\K_a} s_{a,k,t} \;\ge\; R_{a,t}, \label{eq:r-req}\\
+& 0 \le s_{a,k,t} \le \overline{S}_{a,k}, \qquad \forall k\in\K_a. \label{eq:r-step}
+\end{align}
+Because the regions are nested, a MW of reserve in zone J appears in
+\eqref{eq:r-req} for NYC, SENY, EAST and NYCA. A MW missing in NYC that is also
+missing in the larger regions is therefore priced in each of them, which is how
+the NYISO demand curves add up.
+
+%======================================================================
+\section{Objective}\label{sec:obj}
+%======================================================================
+The operating cost of the base document, (opcost), becomes
+\begin{equation}\label{eq:r-opcost}
+C^{\mathrm{op},R}(\bm{y}) = C^{\mathrm{op}}(\bm{y})
+ + \sum_{t\in\T}\Bigg[\sum_{a\in\A}\sum_{k\in\K_a} c^{R}_{a,k}\, s_{a,k,t}
+ + \varepsilon\Big(\sum_{z\in\Z} q^{\dis}_{z,t} + \sum_{z\in\Z^{H}} q^{\dis,H}_{z,t}\Big)\Bigg].
+\end{equation}
+Since the prices $c^{R}_{a,k}$ increase with $k$ and the model minimizes cost,
+the steps fill in order from the cheapest, and
+$\sum_{k} c^{R}_{a,k}s_{a,k,t}$ is the area under the demand curve up to the MW
+short. No binary variable is needed.
+
+The term with $\varepsilon$ is not a cost estimate. When renewable output is
+curtailed, energy is free, and charging and discharging in the same hour costs
+nothing in the base model. The small cost makes the model curtail instead, so
+that curtailment and storage use are reported correctly. It does not change the
+investment.
+
+The highest demand curve prices add up to 1{,}315~\$/MWh in zone J
+($750+40+500+25$), far below the value of lost load
+($c^{\mathrm{LS}}=10{,}000$~\$/MWh). The model therefore gives up reserve before
+it sheds load, as an operator would.
+
+%======================================================================
+\section{The two models with reserves}
+%======================================================================
+\paragraph{Deterministic.}
+\begin{equation}\label{eq:r-det}
+\textbf{(DET-R)}\qquad
+\begin{aligned}
+\min_{\bm{x},\,\bm{y}} \quad & C^{\mathrm{inv}}(\bm{x}) + \kappa\, C^{\mathrm{op},R}(\bm{y})\\
+\text{s.t.}\quad & \text{investment constraints (inv-max)--(inv-tgt) of the base document},\\
+& \text{operating constraints (bal)--(ls) of the base document},\\
+& \eqref{eq:r-go}\text{--}\eqref{eq:r-step}.
+\end{aligned}
+\end{equation}
+
+\paragraph{Two-stage stochastic.} The investment $\bm{x}$ is decided before the
+scenario is known. The reserve variables are operating variables, one set per
+scenario, and the requirement $R_{a,t}$ and the demand curves are the same in
+every scenario. The fuel hours and caps in
+\eqref{eq:r-fuel-gas}--\eqref{eq:r-fuel-tot} follow the demand of the scenario,
+as in the base document.
+\begin{equation}\label{eq:r-sto}
+\textbf{(STO-R)}\qquad
+\begin{aligned}
+\min_{\bm{x},\,\{\bm{y}^{\omega}\}} \quad & C^{\mathrm{inv}}(\bm{x})
+   + \kappa \sum_{\omega\in\Om}\pi_\omega\, C^{\mathrm{op},R}(\bm{y}^{\omega})\\
+\text{s.t.}\quad & \text{(inv-max)--(inv-tgt)},\\
+& \text{(bal)--(ls) and } \eqref{eq:r-go}\text{--}\eqref{eq:r-step}
+  \text{ written for every scenario } \omega\in\Om.
+\end{aligned}
+\end{equation}
+The scenarios are coupled through $x^{P}_z$ in \eqref{eq:r-bat-p} and through
+$x^{P}_z$, $x^{E}_z$ in the storage constraints of the base document. With all
+requirements set to zero and $\varepsilon=0$, (STO-R) is the model (STO) of the
+base document.
+
+%======================================================================
+\section{Reported results}
+%======================================================================
+\begin{itemize}[leftmargin=*]
+  \item Expected reserve shortage
+        $\sum_{\omega}\pi_\omega\sum_{t}\sum_{k} s^{\omega}_{a,k,t}$ by region,
+        and its cost.
+  \item Hours with a shortage, and how many of them are fuel-limit hours.
+  \item New storage inside each reserve region, $\sum_{z\in\Z_a} x^{P}_z$.
+  \item The metrics of the base document (EUE, VSS), with EEV computed from the
+        one-scenario model with reserves.
+\end{itemize}
+
+%======================================================================
+\section{Limits of the extension}
+%======================================================================
+\begin{itemize}[leftmargin=*]
+  \item Renewables, including hydro, provide no reserve. Hydro in zones A and D
+        can provide reserve in reality, so the NYCA shortage is overstated.
+  \item Reserve is counted by region only. Whether it can be delivered inside
+        a region over the links of the transport model is not checked.
+  \item All committed capability counts as reserve; there is no start-up time
+        and no ramp limit, so a generator can deliver its whole headroom.
+  \item Thunderstorm Alerts, Supplemental Reserves and the Scarcity Reserve
+        Requirement of SCR/EDRP activations are not modeled.
+  \item The demand curve prices are tariff values in nominal dollars, while the
+        other costs are in 2023 dollars.
+\end{itemize}
+
+\end{document}
