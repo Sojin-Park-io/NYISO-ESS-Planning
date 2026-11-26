@@ -58,8 +58,8 @@ mix = pd.DataFrame({"Nuclear": th.get("NUC", 0), "Gas": th.get("GAS", 0), "Dual 
                     "Other": th.get("OTHER", 0)})
 MIXC = {"Nuclear": "#6E5A8C", "Gas": AMBER, "Dual fuel (gas/oil)": ORANGE, "Oil": "#6B3A1E", "Hydro": "#3D7FB0",
         "Wind": "#5FA8A0", "Solar": "#F2C94C", "Other": "#B5B0A9"}
-lines = pd.read_csv(f"{CSV}/NetData_v3__Lines.csv")
-lines = lines[lines.in_model_default == 1]
+lines = pd.read_excel(REPO / "data_v4" / "NetData_v4.xlsx", "Lines")   # 14 lines: L01-L12 existing, N01-N02 Propel NY
+lines["new"] = lines.line_id.str.startswith("N")
 
 # ------------------------------------------------------------------ helpers
 W, H = 4.6, 3.45
@@ -126,7 +126,14 @@ def tx(ax, alpha=1.0, color=SLATE, labels=True):
     for _, l in lines.iterrows():
         (x0, y0), (x1, y1) = P[l.from_zone], P[l.to_zone]
         lw = 0.6 + 3.2 * l.limit_fwd_winter_mw / 8450
-        ax.plot([x0, x1], [y0, y1], color=color, lw=lw, alpha=alpha, solid_capstyle="round", zorder=6)
+        if l.new:   # Propel NY: dashed orange, shifted beside the existing line of the same zone pair
+            dx, dy = x1 - x0, y1 - y0
+            n = np.hypot(dx, dy); ox, oy = -dy / n * 0.075, dx / n * 0.075
+            k = 1 if l.line_id == "N01" else -1
+            ax.plot([x0 + k * ox, x1 + k * ox], [y0 + k * oy, y1 + k * oy], color=ORANGE, lw=lw, alpha=alpha,
+                    ls=(0, (2.2, 1.4)), zorder=6)
+        else:
+            ax.plot([x0, x1], [y0, y1], color=color, lw=lw, alpha=alpha, solid_capstyle="round", zorder=6)
     if labels:
         lab = {"L05": ("Central East\n3,885 MW", (0.18, 0.12), "left"),
                "L10": ("Dunwoodie S.\n4,225 MW", (-0.12, 0.0), "right"),
@@ -138,6 +145,10 @@ def tx(ax, alpha=1.0, color=SLATE, labels=True):
             ax.text((x0 + x1) / 2 + dx, (y0 + y1) / 2 + dy, t, fontsize=6.44, color=SLATE, ha=ha, va="center",
                     zorder=10, linespacing=1.05,
                     bbox=dict(boxstyle="round,pad=0.18", fc="white", ec="none", alpha=0.85))
+        newmw = lines.loc[lines.new, "limit_fwd_winter_mw"].sum()
+        ax.text(P["K"][0] - 0.75, 40.08, f"Propel NY (new, 2030)\n+{newmw:,.0f} MW", fontsize=6.44,
+                color=ORANGE, ha="left", va="center", zorder=10, linespacing=1.05, fontweight="bold",
+                bbox=dict(boxstyle="round,pad=0.18", fc="white", ec="none", alpha=0.85))
 
 
 def frame_note(ax, x, y, text, color=MUTED, fs=6, ha="left"):
@@ -223,8 +234,13 @@ save(fig, "step3")
 # ------------------------------------------------------------------ step 4: transmission
 fig, ax = base()
 leaders(ax); tx(ax); nodes(ax)
-ax.text(-79.75 * KX, 41.75, "12 inter-zonal links (line width ~ MW limit)\n+ 4 interface-group limits",
+ax.text(-79.75 * KX, 41.75, "14 inter-zonal links (line width ~ MW limit)\n+ 4 interface-group limits",
         fontsize=7, color=SLATE, va="top", zorder=9, linespacing=1.25)
+y = 41.25
+ax.plot([-79.7 * KX, -79.7 * KX + 0.3], [y, y], color=SLATE, lw=1.6, zorder=9)
+ax.text(-79.7 * KX + 0.4, y, "existing (12)", fontsize=6.6, color=SLATE, va="center", zorder=9)
+ax.plot([-79.7 * KX, -79.7 * KX + 0.3], [y - 0.2, y - 0.2], color=ORANGE, lw=1.6, ls=(0, (2.2, 1.4)), zorder=9)
+ax.text(-79.7 * KX + 0.4, y - 0.2, "Propel NY, new in 2030 (2)", fontsize=6.6, color=SLATE, va="center", zorder=9)
 save(fig, "step4")
 
 # ------------------------------------------------------------------ step 5: policies (plain grey map + text boxes)
