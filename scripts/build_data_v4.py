@@ -106,7 +106,7 @@ src("REData_v4", "RE_2030", "timestamp, A..K", "hourly available wind + solar + 
     f"Table 5; hydro = {GB} Table III-3b winter capability. " + RE_SHAPE,
     "data_v3 REData RE_2030 = sum over technology of capacity (Capacity sheet, firm_2030) x hourly capacity factor",
     "verified totals / assumed zonal split / synthetic offshore wind shape")
-src("REData_v4", "RE_2030_CLCPA", "timestamp, A..K", "same, CLCPA 70 % renewable build (sensitivity case)", "MW",
+src("REData_v4", "RE_2030_CLCPA", "timestamp, A..K", "same, at the capacities Ahmadi et al. (2025) assume for reaching the CLCPA targets in 2030 (sensitivity case; the renewable share is a model result, not set to exactly 70 %)", "MW",
     "replaces RE_2030 when cfg re_sheet = RE_2030_CLCPA",
     "capacity: Ahmadi et al. (2025), Applied Energy 401:126706, Table 5 (land wind 8,761, offshore wind 9,000, "
     "utility PV 19,631 MW). " + RE_SHAPE,

@@ -13,7 +13,7 @@ Do not edit these files by hand: change `data_v3` (its build scripts) and run th
 | | `Demand_S1` ... `Demand_S4` | 8760 each | hourly demand by zone A-K, MW | zonal balance; NYCA sum picks the fuel-limit tier |
 | | `Parameters` | 1 | value of lost load, $/MWh | penalty on unserved demand |
 | `REData_v4` | `RE_2030` | 8760 | hourly available wind + solar + hydro by zone, MW (base case) | free, curtailable supply; same in all scenarios. Shapes follow 2021 weather (land wind, hydro: NYISO; utility PV: ISO New England via EIA-930); offshore wind shape is synthetic |
-| | `RE_2030_CLCPA` | 8760 | same for the CLCPA 70 % renewable build | sensitivity case (`re_sheet`) |
+| | `RE_2030_CLCPA` | 8760 | same at the capacities Ahmadi et al. (2025) assume for reaching the CLCPA targets in 2030; the renewable share is a model result, not set to exactly 70 % | sensitivity case (`re_sheet`) |
 | `GenData_v4` | `Generators` | 63 | representative thermal / nuclear generators: zone, fuel class, winter and summer capability, cost, cost on oil | dispatch limits and generation cost |
 | | `FuelLimit` | 5 | winter fuel tiers: NYCA load threshold, gas cap, gas + oil cap (zones F-K) | fuel availability constraint, Dec-Feb |
 | `NetData_v4` | `Lines` | 14 | zone-to-zone links with forward / reverse limits, summer and winter | transport network |
