@@ -1,5 +1,5 @@
 """
-deterministic.py -- Step 1: deterministic zonal storage siting and sizing for NYISO 2030 (one scenario, 8760 h).
+deterministic.py -- deterministic zonal storage siting and sizing for NYISO 2030 (one scenario, 8760 h).
 
     python -m model.deterministic                         # S1, full year, Gurobi
     python -m model.deterministic --scenario S4
@@ -7,7 +7,7 @@ deterministic.py -- Step 1: deterministic zonal storage siting and sizing for NY
     python -m model.deterministic --solver highs          # without a Gurobi licence (slower)
     python -m model.deterministic --no-new-storage        # baseline without new storage
 
-Formulation: docs/nyiso_storage_planning.tex, Step 1 (DET), with these choices:
+Formulation: docs/nyiso_storage_planning.tex, Section 3 (DET), with these choices:
   - first stage MILP: v_z binary siting, x^P_z, x^E_z sizing (Li-ion, NREL ATB costs in ESSData)
   - operation LP over 8760 h: representative generators (GenData Generators), dual-fuel units split into gas / oil output,
     zonal transport model with line and interface-group limits, renewables curtailable at no cost,
