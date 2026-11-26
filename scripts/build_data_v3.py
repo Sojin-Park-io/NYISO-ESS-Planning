@@ -181,9 +181,9 @@ _unused = [
 ]
 WIND_NAMEPLATE_BASE = 2192.0   # NY installed wind 2022 (used to turn 2021 NYCA wind MW into a capacity factor)  [V: Wikipedia; A as 2021 value]
 OSW_CF_TARGET = 0.42       # annual offshore capacity factor used to stretch the onshore shape  [A]
-UPV_CF_MONTH = [0.07, 0.10, 0.14, 0.17, 0.19, 0.20, 0.20, 0.18, 0.15, 0.11, 0.07, 0.05]  # NY fixed-tilt AC CF by month [A]
-ZONE_LATLON = dict(A=(42.9, -78.7), B=(43.1, -77.6), C=(43.0, -76.1), D=(44.7, -74.0), E=(43.3, -75.2), F=(42.7, -73.8),
-                   G=(41.6, -74.1), H=(41.2, -73.8), I=(41.0, -73.8), J=(40.7, -73.9), K=(40.8, -73.2))
+# Utility PV: hourly shape = ISO New England solar output in 2021 (EIA-930), the same weather year as the load and wind data
+# (the NYISO did not report solar separately to the EIA in 2021); level = New York annual capacity factor from the 2026 Gold Book.
+EIA_PV_FILE = os.path.join(args.src, "..", "eia", "eia930_isne_solar_2021.csv")
 # --- current internal interface limits (MW). IRM 2026-27 Table A.12 (NYSRC) where available, else NYgrid if_lims_prop
 #     id, name, from, to, fwd (from->to), rev (to->from), fwd source, rev source
 LINES = [
@@ -614,25 +614,28 @@ cf_nia = hm.rmnCF.clip(0, 1).values[mon - 1]; cf_stl = hm.stlCF.clip(0, 1).value
 resid = (fmx["Hydro"].values - cf_nia * cap_nia - cf_stl * cap_stl)
 cf_small = pd.Series(resid).groupby(mon).transform("mean").values / small["Capacity (MW)"].sum()
 cf_small = np.clip(cf_small, 0.15, 0.75)
-# synthetic PV shape: clear-sky geometry x seeded daily clearness, rescaled to the monthly CF targets
-rng = np.random.default_rng(2030)
-doy = dem.index.dayofyear.values; hr = dem.index.hour.values + 0.5
-kday = rng.beta(2.2, 1.6, 366)
-cf_upv = {}
-for z, (lat, lon) in ZONE_LATLON.items():
-    dec = np.radians(23.45) * np.sin(2 * np.pi * (284 + doy) / 365)
-    ha = np.radians(15 * (hr + (lon + 75) / 15 - 12)); la = np.radians(lat)
-    sinel = np.sin(la) * np.sin(dec) + np.cos(la) * np.cos(dec) * np.cos(ha)
-    tilt = np.radians(30)
-    cosi = np.sin(la - tilt) * np.sin(dec) + np.cos(la - tilt) * np.cos(dec) * np.cos(ha)
-    am = 1 / np.clip(sinel, 0.05, 1)
-    clear = np.where(sinel > 0, np.clip(cosi, 0, 1) * 0.7 ** (am ** 0.678) * 1.25 + 0.1 * np.clip(sinel, 0, 1), 0)
-    kz = np.clip(kday[doy - 1] + rng.normal(0, 0.08, 366)[doy - 1], 0.05, 1)
-    raw = clear * kz
-    for mth in range(1, 13):
-        mm = mon == mth
-        raw[mm] *= UPV_CF_MONTH[mth - 1] / raw[mm].mean()
-    cf_upv[z] = np.clip(raw, 0, 0.95)
+# utility PV shape: ISO-NE hourly solar 2021 (EIA-930 balance file). Local time at end of hour -> hour beginning, as the NYISO files.
+ei = pd.read_csv(EIA_PV_FILE)
+ei["ts"] = pd.to_datetime(ei.local_time_end_of_hour, format="%m/%d/%Y %I:%M:%S %p") - pd.Timedelta(hours=1)
+pv = ei.drop_duplicates("ts").set_index("ts").solar_mw.reindex(dem.index).interpolate().fillna(0.0).clip(lower=0.0)
+assert pv.isna().sum() == 0 and pv.max() > 0
+# the solar capacity reporting to ISO-NE grew during 2021 (no capacity series in EIA-930): remove the growth with a straight line
+# through the monthly 95th percentile of the daily peak, March-October (months when clear days reach the inverter rating)  [A]
+_dpk = pv.resample("D").max()
+_mp = _dpk.groupby(_dpk.index.month).quantile(0.95)
+_mid = _dpk.groupby(_dpk.index.month).apply(lambda x: x.index.dayofyear.values.mean())
+_fit = np.polyfit(_mid.loc[3:10].values, _mp.loc[3:10].values, 1)
+pv_cap = np.polyval(_fit, dem.index.dayofyear.values)
+pv_shape = pv.values / pv_cap
+# level: New York utility PV, 2025 net energy / nameplate of the units in service for the whole of 2025 (2026 Gold Book Table III-2)  [V]
+_pv = GB26[(GB26.unit_type == "PV") & GB26.net_energy_2025_gwh.notna() & (pd.to_datetime(GB26.in_service) < "2025-01-01")]
+UPV_CF_NY = float(_pv.net_energy_2025_gwh.sum() * 1e3 / (_pv.nameplate_mw.sum() * 8760))
+assert len(_pv) >= 10 and 0.10 < UPV_CF_NY < 0.30
+cf_pv = pv_shape * UPV_CF_NY / pv_shape.mean()
+for _ in range(20):                                      # clip at 1 and keep the annual mean
+    cf_pv = np.clip(cf_pv, 0.0, 1.0); cf_pv *= UPV_CF_NY / cf_pv.mean()
+cf_pv = np.clip(cf_pv, 0.0, 1.0)
+cf_upv = {z: cf_pv for z in ZONES}                       # one statewide shape, as for land wind
 CF = pd.DataFrame(index=dem.index)
 for z in ZONES:
     CF[f"LBW_{z}"] = cf_lbw; CF[f"UPV_{z}"] = cf_upv[z]
@@ -871,7 +874,7 @@ src("DemData", "Targets2030", "2030 zonal energy and peaks", "NYISO 2026 Gold Bo
 src("DemData", "Demand_2030", "hourly zonal load 2030", "computed", "derived", "d' = k d (1 + g_season u^3), u = (d - seasonal median)/(coincident-peak load - median); k matches annual energy, g matches winter and summer coincident peaks")
 src("REData", "CF_profiles", "land-based wind CF", f"NYISO fuel mix (NYCA wind MW, {BASE_YEAR}) via {R1} / 2,192 MW nameplate", "public data + assumption", "one statewide shape applied to every zone")
 src("REData", "CF_profiles", "offshore wind CF", "computed from onshore shape", "synthetic", f"1-(1-cf)^k with k set for {OSW_CF_TARGET:.0%} annual CF")
-src("REData", "CF_profiles", "utility PV CF", "computed", "synthetic", "clear-sky geometry by zone latitude x seeded daily clearness, rescaled to assumed monthly CF")
+src("REData", "CF_profiles", "utility PV CF", f"shape: EIA-930 hourly solar output of ISO New England, 2021 (data_raw/eia); level: 2026 Gold Book Table III-2, 2025 net energy / nameplate of {len(_pv)} NY solar units = {UPV_CF_NY:.3f}", "public data + assumption", "neighbouring region, same weather year as load and wind; capacity growth during 2021 removed with a linear trend; one statewide shape for every zone")
 src("REData", "CF_profiles", "hydro CF", f"NYISO monthly Niagara / St. Lawrence output and NYCA hourly hydro via {R1}", "public data + assumption", "large plants flat within month; small hydro from the residual, clipped 0.15-0.75")
 src("REData", "Capacity", "current zonal capacity", "2026 Gold Book Tables III-2a/III-2b unit rows (wind, solar, OSW plate); hydro = Table III-3b winter capability", "verified", "front-of-meter only; BTM solar is inside the load")
 src("REData", "Capacity", "2030 capacity (firm_2030)", "NYISO 2025-2044 Outlook Fig. 6 Base Case 2035 statewide; zonal split by paper Table 5 shares", "verified total / assumed split", "")
@@ -934,7 +937,7 @@ CHECK = pd.DataFrame([
   "use as a MW cap on gas output of F-K units by NYCA load tier, instead of a daily MMBtu budget"),
  ("O^omega_g", "oil inventory of dual-fuel units", "2nd", "GenData FuelAvailability (available oil MW)", "proxy", "no unit-level inventories in public data"),
  ("h_g, c^oil_g", "heat rates and oil cost", "2nd", "GenData heat_rate_*, cost_c1_secondary", "ok", ""),
- ("Wbar^omega_{r,t}", "renewable availability", "2nd", "REData CF_profiles, Capacity", "partial", "solar and offshore shapes are synthetic; no cold-snap wind lull scenario"),
+ ("Wbar^omega_{r,t}", "renewable availability", "2nd", "REData CF_profiles, Capacity", "partial", "offshore wind shape is synthetic; solar shape is ISO-NE 2021; renewable output is the same in every scenario (no cold-snap wind lull)"),
  ("Fbar_l, Fbar_k", "transfer and interface limits", "2nd", "NetData Lines (winter columns), InterfaceGroups(_New), NewLines", "ok", ""),
  ("Mbar_x", "imports", "2nd", "NetData ExternalTies", "off by choice", "no-import assumption"),
  ("eta, DoD, self-discharge", "ESS technical data", "2nd", "ESSData ESS_cost_model (round-trip 0.85)", "ok", ""),
@@ -1013,7 +1016,8 @@ BOOKS = {
       "RE_2030: same at the firm_2030 capacity. RE_2030_CLCPA: at the paper's CLCPA-aligned capacity.",
       "CF_profiles: hourly capacity factor per technology and zone (columns TECH_ZONE). Capacity: MW by scenario, tech, zone.",
       "Any other build: output = sum over tech of capacity x CF.",
-      "Solar and offshore wind shapes are SYNTHETIC placeholders. Land wind uses one statewide shape for all zones.",
+      "Utility PV: ISO New England 2021 hourly shape (EIA-930), scaled to the New York annual capacity factor (2026 Gold Book). One statewide shape.",
+      "Offshore wind shape is SYNTHETIC (stretched land-wind shape). Land wind uses one statewide shape for all zones.",
       "Behind-the-meter solar is not here: it is already netted out of the demand."]),
   "RE_current": re_cur, "RE_2030": re_30, "RE_2030_queue": re_30q, "RE_2030_CLCPA": re_30c, "CF_profiles": cf_out, "Capacity": capt},
  "GoalData": {

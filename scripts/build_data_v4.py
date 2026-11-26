@@ -96,21 +96,22 @@ src("DemData_v4", "Parameters", "voll_usd_per_mwh", "value of lost load", "$/MWh
 # ================================================================== REData
 re = {s: rd("REData", s)[["timestamp"] + ZONES] for s in ("RE_2030", "RE_2030_CLCPA")}
 RE_SHAPE = ("hourly shapes (data_v3 REData CF_profiles): land wind = NYISO 2021 NYCA wind output / nameplate, one statewide "
-            "shape; hydro = NYISO 2021 monthly Niagara / St. Lawrence and hourly NYCA hydro; solar and offshore wind = "
-            "SYNTHETIC shapes")
+            "shape; hydro = NYISO 2021 monthly Niagara / St. Lawrence and hourly NYCA hydro; utility PV = ISO New England 2021 "
+            "hourly solar output (EIA-930), scaled to the New York annual capacity factor in the 2026 Gold Book, one statewide "
+            "shape; offshore wind = SYNTHETIC shape (stretched land-wind shape, 42 % annual)")
 src("REData_v4", "RE_2030", "timestamp, A..K", "hourly available wind + solar + hydro by zone, base case, 8760 h", "MW",
     "free renewable output (can be curtailed) in the zonal balance; same in every scenario",
     "capacity: NYISO 2025-2044 System & Resource Outlook Fig. 6 Base Case 2035 statewide totals used for 2030 "
     "(land wind 3,269, offshore wind 1,876, utility PV 2,546 MW), split to zones by the shares in Ahmadi et al. (2025) "
     f"Table 5; hydro = {GB} Table III-3b winter capability. " + RE_SHAPE,
     "data_v3 REData RE_2030 = sum over technology of capacity (Capacity sheet, firm_2030) x hourly capacity factor",
-    "verified totals / assumed zonal split / partly synthetic shapes")
+    "verified totals / assumed zonal split / synthetic offshore wind shape")
 src("REData_v4", "RE_2030_CLCPA", "timestamp, A..K", "same, CLCPA 70 % renewable build (sensitivity case)", "MW",
     "replaces RE_2030 when cfg re_sheet = RE_2030_CLCPA",
     "capacity: Ahmadi et al. (2025), Applied Energy 401:126706, Table 5 (land wind 8,761, offshore wind 9,000, "
     "utility PV 19,631 MW). " + RE_SHAPE,
     "data_v3 REData RE_2030_CLCPA = capacity (Capacity sheet, clcpa_2030_paper) x hourly capacity factor",
-    "verified capacities / partly synthetic shapes")
+    "verified capacities / synthetic offshore wind shape")
 
 # ================================================================== GenData
 ga = rd("GenAgg", "GenAgg")

@@ -13,7 +13,7 @@ D^omega,demand by winter scenario (8760 h),2nd,"DemData WinterScenarios, Demand_
 Gamma^omega_d,gas available for generation,2nd,"GenData FuelAvailability, FirmFuel",ok (MW form),"use as a MW cap on gas output of F-K units by NYCA load tier, instead of a daily MMBtu budget"
 O^omega_g,oil inventory of dual-fuel units,2nd,GenData FuelAvailability (available oil MW),proxy,no unit-level inventories in public data
 "h_g, c^oil_g",heat rates and oil cost,2nd,"GenData heat_rate_*, cost_c1_secondary",ok,
-"Wbar^omega_{r,t}",renewable availability,2nd,"REData CF_profiles, Capacity",partial,solar and offshore shapes are synthetic; no cold-snap wind lull scenario
+"Wbar^omega_{r,t}",renewable availability,2nd,"REData CF_profiles, Capacity",partial,offshore wind shape is synthetic; solar shape is ISO-NE 2021; renewable output is the same in every scenario (no cold-snap wind lull)
 "Fbar_l, Fbar_k",transfer and interface limits,2nd,"NetData Lines (winter columns), InterfaceGroups(_New), NewLines",ok,
 Mbar_x,imports,2nd,NetData ExternalTies,off by choice,no-import assumption
 "eta, DoD, self-discharge",ESS technical data,2nd,ESSData ESS_cost_model (round-trip 0.85),ok,
