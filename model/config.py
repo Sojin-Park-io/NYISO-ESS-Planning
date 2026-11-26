@@ -11,7 +11,7 @@ DEFAULTS = dict(
     # ---- data ---------------------------------------------------------------------------------------------
     data_dir="data_v4",                # model inputs only (built from data_v3 by scripts/build_data_v4.py)
     scenario="S1",                     # S1..S4 (DemData Scenarios); S1 = baseline
-    re_sheet="RE_2030",                # REData sheet: RE_2030 (base case) or RE_2030_CLCPA (70 % renewable build)
+    re_sheet="RE_2030",                # REData sheet: RE_2030 (base case) or RE_2030_CLCPA (CLCPA capacities of Ahmadi et al. 2025)
     # optional horizon for quick tests: None = full year; else (start, n_days), e.g. ("2030-01-20", 14).
     # Operating cost of a partial horizon is scaled to a year (x 8760 / hours) so it stays comparable with
     # the annualised investment cost; storage SOC is cyclic over the horizon.
