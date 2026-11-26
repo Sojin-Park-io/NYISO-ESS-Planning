@@ -10,7 +10,7 @@ Values marked [A] are assumptions to be agreed by the team; [D] values are read 
 DEFAULTS = dict(
     # ---- data ---------------------------------------------------------------------------------------------
     data_dir="data_v4",                # model inputs only (built from data_v3 by scripts/build_data_v4.py)
-    scenario="S1",                     # S1..S4 (DemData Scenarios); S1 = baseline
+    scenario="S1",                     # S1..S4 (DemData Scenarios); S1 = baseline. Deterministic model only
     re_sheet="RE_2030",                # REData sheet: RE_2030 (base case) or RE_2030_CLCPA (CLCPA capacities of Ahmadi et al. 2025)
     # optional horizon for quick tests: None = full year; else (start, n_days), e.g. ("2030-01-20", 14).
     # Operating cost of a partial horizon is scaled to a year (x 8760 / hours) so it stays comparable with
@@ -40,6 +40,12 @@ DEFAULTS = dict(
     voll_usd_per_mwh=None,             # None = DemData Parameters voll_usd_per_mwh (10,000 $/MWh)
     fuel_constraint=True,              # winter fuel availability limit on gas / oil output in zones F-K
     fuel_constraint_zones=("F", "G", "H", "I", "J", "K"),
+
+    # ---- stochastic model (model/stochastic.py only) ----------------------------------------------------------
+    scenarios=None,                    # None = all scenarios of DemData Scenarios; or a list, e.g. ("S1", "S4")
+    probabilities=None,                # None = DemData Scenarios; or dict {scenario: probability}. Rescaled to sum to 1 [A]
+    vss=False,                         # True = also compute EEV and VSS (two more solves)
+    vss_scenario="S1",                 # scenario of the deterministic model whose investment is evaluated (typical winter)
 
     # ---- solver ---------------------------------------------------------------------------------------------
     solver="gurobi",                   # "gurobi" or "highs" (HiGHS reads the model written by gurobipy)

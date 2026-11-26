@@ -7,6 +7,7 @@ inputs.py -- turn the data_v4 workbooks into the arrays the planning model needs
 Everything is a numpy array indexed by zone (Z, order A..K), representative generator (G), line (L),
 interface group (I) and hour (T). The arrays are documented in ModelInputs below.
 """
+import functools
 import os
 from dataclasses import dataclass, field
 
@@ -69,8 +70,11 @@ class ModelInputs:
 BOOKS = ["DemData", "REData", "GenData", "NetData", "ESSData"]
 
 
+@functools.lru_cache(maxsize=2)
 def load_data(data_dir):
-    """{workbook: {sheet: DataFrame}} for the data_v4 workbooks (model inputs only; see data_v4/README.md)."""
+    """{workbook: {sheet: DataFrame}} for the data_v4 workbooks (model inputs only; see data_v4/README.md).
+
+    Cached: the stochastic model builds the inputs once per scenario from the same workbooks. Do not change the frames."""
     return {b: pd.read_excel(os.path.join(data_dir, f"{b}_v4.xlsx"), sheet_name=None) for b in BOOKS}
 
 
@@ -78,8 +82,17 @@ def _par(df):
     return df.set_index("item")["value"]
 
 
+def _data_dir(cfg):
+    return os.path.join(ROOT, cfg["data_dir"]) if not os.path.isabs(cfg["data_dir"]) else cfg["data_dir"]
+
+
+def scenario_table(cfg):
+    """DemData Scenarios as a frame indexed by scenario id (label, probability, sheet)."""
+    return load_data(_data_dir(cfg))["DemData"]["Scenarios"].set_index("scenario")
+
+
 def build_inputs(cfg):
-    D = load_data(os.path.join(ROOT, cfg["data_dir"]) if not os.path.isabs(cfg["data_dir"]) else cfg["data_dir"])
+    D = load_data(_data_dir(cfg))
     Z = list(ZONES); zi = {z: k for k, z in enumerate(Z)}
     notes = []
 

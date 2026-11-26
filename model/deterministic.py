@@ -36,35 +36,14 @@ from model.inputs import build_inputs, X_BIG  # noqa: E402
 # ================================================================================================================
 # model
 # ================================================================================================================
-def build_model(X, cfg):
-    Z, G, L, I, T = len(X.zones), len(X.gen), len(X.lines), len(X.group_lim), X.demand.shape[1]
-    m = gp.Model("nyiso_det")
+def add_first_stage(m, X, cfg):
+    """Investment variables and constraints (eq. inv-max, inv-dur, inv-tgt). Returns the variables and C^inv."""
+    Z = len(X.zones)
     V = {}
-
-    # ---- first stage ----------------------------------------------------------------------------------------------
     V["v"] = m.addMVar(Z, vtype=GRB.BINARY, name="v")
     V["xP"] = m.addMVar(Z, lb=0.0, name="xP")
     V["xE"] = m.addMVar(Z, lb=0.0, name="xE")
-
-    # ---- second stage ---------------------------------------------------------------------------------------------
-    V["p"] = m.addMVar((G, T), lb=0.0, ub=X.pmax, name="p")                     # primary fuel output
-    gd = np.where(X.dual)[0]
-    V["po"] = m.addMVar((len(gd), T), lb=0.0, ub=X.pmax[gd], name="po")         # oil output of dual-fuel units
-    V["w"] = m.addMVar((Z, T), lb=0.0, ub=X.re_avail, name="w")                  # renewables used
-    V["shed"] = m.addMVar((Z, T), lb=0.0, ub=X.demand, name="shed")
-    V["f"] = m.addMVar((L, T), lb=-X.f_rev, ub=X.f_fwd, name="f")
-    V["ch"] = m.addMVar((Z, T), lb=0.0, name="ch")                               # battery (existing + new)
-    V["dis"] = m.addMVar((Z, T), lb=0.0, name="dis")
-    V["e"] = m.addMVar((Z, T), lb=0.0, name="e")
-    zp = np.where(X.ps_p > 0)[0]
-    V["chp"] = m.addMVar((len(zp), T), lb=0.0, ub=np.repeat(X.ps_p[zp, None], T, 1), name="chp")   # pumped storage
-    V["disp"] = m.addMVar((len(zp), T), lb=0.0, ub=np.repeat(X.ps_p[zp, None], T, 1), name="disp")
-    V["ep"] = m.addMVar((len(zp), T), lb=0.0, ub=np.repeat(X.ps_e[zp, None], T, 1), name="ep")
-    v, xP, xE, p, po, w, shed, f, ch, dis, e = (V[k] for k in ["v", "xP", "xE", "p", "po", "w", "shed", "f", "ch", "dis", "e"])
-    chp, disp, ep = V["chp"], V["disp"], V["ep"]
-    ones = np.ones((1, T))
-
-    # ---- investment constraints -----------------------------------------------------------------------------------
+    v, xP, xE = V["v"], V["xP"], V["xE"]
     m.addConstr(xP >= X.x_min * v, name="size_min")
     m.addConstr(xP <= X.x_max * v, name="size_max")
     m.addConstr(xE >= X.tau_min * xP, name="dur_min")
@@ -79,19 +58,47 @@ def build_model(X, cfg):
     gz = np.where(X.goal_zone > 0)[0]
     if len(gz):
         m.addConstr(xP[gz] >= X.goal_zone[gz], name="goal_zone")
+    inv = X.c_fix @ v + X.c_p * xP.sum() + X.c_e * xE.sum()
+    return V, inv
+
+
+def add_operation(m, X, cfg, xP, xE, tag=""):
+    """Operating variables and constraints of one scenario (eq. bal ... ls) for the investment xP, xE.
+
+    Returns the variables and the operating cost C^op of the horizon (not yet scaled to a year).
+    tag is added to all names; the stochastic model calls this once per scenario (tag = "_S1", ...).
+    """
+    Z, G, L, I, T = len(X.zones), len(X.gen), len(X.lines), len(X.group_lim), X.demand.shape[1]
+    V = {}
+    V["p"] = m.addMVar((G, T), lb=0.0, ub=X.pmax, name="p" + tag)                     # primary fuel output
+    gd = np.where(X.dual)[0]
+    V["po"] = m.addMVar((len(gd), T), lb=0.0, ub=X.pmax[gd], name="po" + tag)         # oil output of dual-fuel units
+    V["w"] = m.addMVar((Z, T), lb=0.0, ub=X.re_avail, name="w" + tag)                  # renewables used
+    V["shed"] = m.addMVar((Z, T), lb=0.0, ub=X.demand, name="shed" + tag)
+    V["f"] = m.addMVar((L, T), lb=-X.f_rev, ub=X.f_fwd, name="f" + tag)
+    V["ch"] = m.addMVar((Z, T), lb=0.0, name="ch" + tag)                               # battery (existing + new)
+    V["dis"] = m.addMVar((Z, T), lb=0.0, name="dis" + tag)
+    V["e"] = m.addMVar((Z, T), lb=0.0, name="e" + tag)
+    zp = np.where(X.ps_p > 0)[0]
+    V["chp"] = m.addMVar((len(zp), T), lb=0.0, ub=np.repeat(X.ps_p[zp, None], T, 1), name="chp" + tag)   # pumped storage
+    V["disp"] = m.addMVar((len(zp), T), lb=0.0, ub=np.repeat(X.ps_p[zp, None], T, 1), name="disp" + tag)
+    V["ep"] = m.addMVar((len(zp), T), lb=0.0, ub=np.repeat(X.ps_e[zp, None], T, 1), name="ep" + tag)
+    p, po, w, shed, f, ch, dis, e = (V[k] for k in ["p", "po", "w", "shed", "f", "ch", "dis", "e"])
+    chp, disp, ep = V["chp"], V["disp"], V["ep"]
+    ones = np.ones((1, T))
 
     # ---- zonal power balance ----------------------------------------------------------------------------------------
     A_gen = np.zeros((Z, G)); A_gen[X.gen_zone, np.arange(G)] = 1
     A_dual = A_gen[:, gd]
     B = np.zeros((Z, L)); B[X.line_to, np.arange(L)] += 1; B[X.line_from, np.arange(L)] -= 1   # inflow - outflow
     A_ps = np.zeros((Z, len(zp))); A_ps[zp, np.arange(len(zp))] = 1
-    m.addConstr(A_gen @ p + A_dual @ po + w + B @ f + dis - ch + A_ps @ (disp - chp) + shed == X.demand, name="balance")
+    m.addConstr(A_gen @ p + A_dual @ po + w + B @ f + dis - ch + A_ps @ (disp - chp) + shed == X.demand, name="balance" + tag)
 
     # ---- generation and transmission ------------------------------------------------------------------------------
     if len(gd):
-        m.addConstr(p[gd] + po <= X.pmax[gd], name="dual_cap")
+        m.addConstr(p[gd] + po <= X.pmax[gd], name="dual_cap" + tag)
     if I:
-        m.addConstr(X.group_coef @ f <= X.group_lim[:, None] @ ones, name="interface")
+        m.addConstr(X.group_coef @ f <= X.group_lim[:, None] @ ones, name="interface" + tag)
 
     # ---- winter fuel availability (zones F-K, hours with a load tier) ------------------------------------------------
     th = X.fuel_hours
@@ -100,28 +107,34 @@ def build_model(X, cfg):
         oil_pri = X.fuel_oil_gen.astype(float)[None, :]
         oil_dual = X.fuel_gas_gen[gd].astype(float)[None, :]           # dual units in the fuel zones
         gas_out = gas @ p[:, th]
-        m.addConstr(gas_out <= X.fuel_gas_cap[None, :], name="fuel_gas")
-        m.addConstr(gas_out + oil_pri @ p[:, th] + oil_dual @ po[:, th] <= X.fuel_total_cap[None, :], name="fuel_total")
+        m.addConstr(gas_out <= X.fuel_gas_cap[None, :], name="fuel_gas" + tag)
+        m.addConstr(gas_out + oil_pri @ p[:, th] + oil_dual @ po[:, th] <= X.fuel_total_cap[None, :], name="fuel_total" + tag)
 
     # ---- storage ------------------------------------------------------------------------------------------------------
     P0, E0 = X.bat_p0[:, None] @ ones, X.bat_e0[:, None] @ ones
-    m.addConstr(ch <= P0 + xP[:, None] @ ones, name="bat_ch")
-    m.addConstr(dis <= P0 + xP[:, None] @ ones, name="bat_dis")
-    m.addConstr(e <= E0 + xE[:, None] @ ones, name="bat_e")
+    m.addConstr(ch <= P0 + xP[:, None] @ ones, name="bat_ch" + tag)
+    m.addConstr(dis <= P0 + xP[:, None] @ ones, name="bat_dis" + tag)
+    m.addConstr(e <= E0 + xE[:, None] @ ones, name="bat_e" + tag)
     eta, etp = X.eta_bat, X.eta_ps
     # SOC: e_t = e_{t-1} + eta*ch_t - dis_t/eta ; e_{-1} = soc_init * E (cyclic: e_{T-1} = same value)
     s0 = cfg["soc_init_frac"]
-    m.addConstr(e[:, 1:] == e[:, :-1] + eta * ch[:, 1:] - (1 / eta) * dis[:, 1:], name="bat_soc")
-    m.addConstr(e[:, 0] == s0 * (X.bat_e0 + xE) + eta * ch[:, 0] - (1 / eta) * dis[:, 0], name="bat_soc0")
-    m.addConstr(e[:, T - 1] == s0 * (X.bat_e0 + xE), name="bat_cyclic")
+    m.addConstr(e[:, 1:] == e[:, :-1] + eta * ch[:, 1:] - (1 / eta) * dis[:, 1:], name="bat_soc" + tag)
+    m.addConstr(e[:, 0] == s0 * (X.bat_e0 + xE) + eta * ch[:, 0] - (1 / eta) * dis[:, 0], name="bat_soc0" + tag)
+    m.addConstr(e[:, T - 1] == s0 * (X.bat_e0 + xE), name="bat_cyclic" + tag)
     if len(zp):
-        m.addConstr(ep[:, 1:] == ep[:, :-1] + etp * chp[:, 1:] - (1 / etp) * disp[:, 1:], name="ps_soc")
-        m.addConstr(ep[:, 0] == s0 * X.ps_e[zp] + etp * chp[:, 0] - (1 / etp) * disp[:, 0], name="ps_soc0")
-        m.addConstr(ep[:, T - 1] == s0 * X.ps_e[zp], name="ps_cyclic")
+        m.addConstr(ep[:, 1:] == ep[:, :-1] + etp * chp[:, 1:] - (1 / etp) * disp[:, 1:], name="ps_soc" + tag)
+        m.addConstr(ep[:, 0] == s0 * X.ps_e[zp] + etp * chp[:, 0] - (1 / etp) * disp[:, 0], name="ps_soc0" + tag)
+        m.addConstr(ep[:, T - 1] == s0 * X.ps_e[zp], name="ps_cyclic" + tag)
 
-    # ---- objective ------------------------------------------------------------------------------------------------------
-    inv = X.c_fix @ v + X.c_p * xP.sum() + X.c_e * xE.sum()
     op = (X.cost[None, :] @ p).sum() + (X.cost_oil[gd][None, :] @ po).sum() + X.voll * shed.sum()
+    return V, op
+
+
+def build_model(X, cfg):
+    m = gp.Model("nyiso_det")
+    V, inv = add_first_stage(m, X, cfg)
+    V_op, op = add_operation(m, X, cfg, V["xP"], V["xE"])
+    V.update(V_op)
     m.setObjective(inv + X.hours_scale * op, GRB.MINIMIZE)
     return m, V
 
