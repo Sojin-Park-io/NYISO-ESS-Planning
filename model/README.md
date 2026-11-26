@@ -6,6 +6,7 @@
 | `inputs.py` | reads `data_v4` (model inputs only) and builds the arrays (zones x hours, generators x hours, ...) |
 | `deterministic.py` | deterministic siting and sizing for one scenario over 8760 hours (formulation document, Section 3) |
 | `stochastic.py` | two-stage stochastic siting and sizing for the four winter scenarios, as the deterministic equivalent (Section 4) |
+| `cases.py` | runs a set of named cases of the stochastic model and saves one comparison (summary table, storage by zone, maps) |
 | `plot_siting.py` | NYISO zonal map of the result (new MW, duration, MWh per zone; congested links). Runs automatically after every solve |
 
 The model reads only `data_v4/` (see `data_v4/README.md`; sources in `data_v4/DataSources_v4.xlsx`). `data_v4` is cut from
@@ -55,7 +56,7 @@ the two stages, and `stochastic.build_model` calls `add_operation` once per scen
 ```bash
 python -m model.stochastic                              # S1-S4, full year, Gurobi
 python -m model.stochastic --horizon 2030-01-15 28      # four-week test (covers the cold-event window)
-python -m model.stochastic --horizon 2030-01-15 28 --solver highs   # no Gurobi licence
+python -m model.stochastic --horizon 2030-01-20 7 --solver highs    # no Gurobi licence: one week at most
 python -m model.stochastic --vss                        # also EEV and VSS (two more solves)
 python -m model.stochastic --scenarios S1 S4            # two scenarios, probabilities rescaled to 0.846 / 0.154
 python -m model.stochastic --no-goal                    # without the 3,000 MW target: the economic build
@@ -89,9 +90,41 @@ Each run writes `results/STO_<scenarios>_<tag>_<time>/` (git-ignored):
   lower `mip_gap` in that case.
 
 **Size.** A full-year run has four times the operating variables of the deterministic model (about 5.7 million variables and
-3 million constraints), still with 11 binaries. It has only been run on short horizons so far (HiGHS, 7 and 28 days);
-the full-year run needs a full Gurobi licence and has not been timed. A short horizon scales the operating cost to a year
+3 million constraints), still with 11 binaries. With Gurobi (16 threads) the full year takes about 5 minutes, and about 10 minutes with `--vss`. HiGHS is for testing
+only: four scenarios over 7 days take about 2 minutes, 28 days do not finish in 30 minutes. Every run prints the time of each step
+(`time (s): ...` in `summary.txt`, `timing_s` in `run.json`) and the total time at the end. A short horizon scales the operating cost to a year
 (x 8760 / hours), so a window around the cold event overstates the yearly cost of that event: use it to test, not to report.
+
+## Comparing cases (`cases.py`)
+
+Runs several cases of the stochastic model one after the other and writes one comparison. A case is a name and the
+settings that differ from `config.DEFAULTS`.
+
+```bash
+python -m model.cases re      # renewable build: firm_2030 (RE_2030) vs clcpa_2030 (RE_2030_CLCPA), each with and without the 3 GW target
+python -m model.cases voll    # value of lost load 10k ... 150k $/MWh without the target
+python -m model.cases re --horizon 2030-01-15 28    # quick test
+```
+
+```python
+from model.cases import run_cases, CASE_SETS
+table, zones, out_dir = run_cases(CASE_SETS["re"], name="re")
+table, zones, out_dir = run_cases({"S4 twice as likely": dict(probabilities={"S1": .45, "S2": .15, "S3": .20, "S4": .20})}, name="prob")
+```
+
+Every case is a normal stochastic run with its own `results/STO_...` folder. The comparison goes to
+`results/CASES_<name>_<time>/`:
+
+| file | content |
+|---|---|
+| `summary.csv` | one row per case: storage built, total / investment / generation / unserved-demand cost, EUE in total and by scenario, expected curtailment, oil use and battery discharge, EEV and VSS (with `vss=True`), gap, minutes, run folder |
+| `storage_by_zone.csv` | new storage MW and MWh per zone for every case, next to the existing batteries and the projects of the interconnection queue (`data_v3` ESSData `ESS_planned`, without the two STRP-selected projects that are already existing storage) |
+| `summary.txt` | both tables as text (also printed at the end) |
+| `siting_compare.png` / `.pdf` | the siting maps of all cases side by side |
+
+`summary.csv` is rewritten after every case, so an interrupted set keeps the cases that finished.
+Cases run with `mip_gap = 1e-4` instead of the default 0.5 %: when little storage is built, the default gap accepts
+investments that cost more than building nothing.
 
 ## Siting map
 
