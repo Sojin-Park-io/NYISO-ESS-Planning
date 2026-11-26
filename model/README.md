@@ -4,7 +4,8 @@
 |---|---|
 | `config.py` | all run settings (`DEFAULTS`). Values marked [A] are assumptions the team still has to agree. |
 | `inputs.py` | reads `data_v4` (model inputs only) and builds the arrays (zones x hours, generators x hours, ...) |
-| `deterministic.py` | Step 1: deterministic siting and sizing for one scenario over 8760 hours |
+| `deterministic.py` | deterministic siting and sizing for one scenario over 8760 hours (formulation document, Section 3) |
+| `stochastic.py` | two-stage stochastic siting and sizing for the four winter scenarios, as the deterministic equivalent (Section 4) |
 | `plot_siting.py` | NYISO zonal map of the result (new MW, duration, MWh per zone; congested links). Runs automatically after every solve |
 
 The model reads only `data_v4/` (see `data_v4/README.md`; sources in `data_v4/DataSources_v4.xlsx`). `data_v4` is cut from
@@ -14,7 +15,7 @@ The model reads only `data_v4/` (see `data_v4/README.md`; sources in `data_v4/Da
 ## Run
 
 ```bash
-pip install -r requirements.txt gurobipy           # Gurobi needs a licence (academic licences are free)
+pip install -r requirements.txt                    # includes gurobipy; Gurobi needs a licence (academic licences are free)
 python -m model.deterministic                      # S1, full year, Gurobi
 python -m model.deterministic --scenario S4        # another winter scenario
 python -m model.deterministic --horizon 2030-01-20 14   # quick two-week test
@@ -35,6 +36,63 @@ Each run writes `results/DET_<scenario>_<tag>_<time>/` (git-ignored):
 `summary.txt` (costs, siting, checks), `siting.csv`, `line_util.csv`, `zone_hourly.csv.gz`, `gen_hourly.csv.gz`,
 `line_flow.csv.gz`, `run.json`, and the map `siting_map.png` / `.pdf`.
 
+## Stochastic model (`stochastic.py`)
+
+Two-stage stochastic program of the formulation document (Section 4), solved as one MILP (the deterministic equivalent).
+
+- **First stage, once:** `v_z`, `xP_z`, `xE_z` and the investment constraints. One investment serves all scenarios.
+- **Second stage, once per scenario:** the operating variables and constraints of the deterministic model, with the demand
+  of that scenario. The fuel hours and caps follow the demand, so they differ by scenario too. Everything else
+  (generators, renewables, lines, storage parameters) is the same in every scenario.
+- **Objective:** investment + expected operating cost, `sum_w pi_w * (generation + unserved demand at VOLL)`.
+- **Scenarios and probabilities:** `DemData_v4` sheet `Scenarios` (S1 0.55, S2 0.15, S3 0.20, S4 0.10; the probabilities are
+  assumptions). `scenarios` picks a subset and `probabilities` overrides them; both are rescaled to sum to 1.
+
+The code is shared with the deterministic model: `deterministic.add_first_stage` and `deterministic.add_operation` build
+the two stages, and `stochastic.build_model` calls `add_operation` once per scenario. With one scenario
+(`--scenarios S1`) the stochastic model gives exactly the deterministic result.
+
+```bash
+python -m model.stochastic                              # S1-S4, full year, Gurobi
+python -m model.stochastic --horizon 2030-01-15 28      # four-week test (covers the cold-event window)
+python -m model.stochastic --horizon 2030-01-15 28 --solver highs   # no Gurobi licence
+python -m model.stochastic --vss                        # also EEV and VSS (two more solves)
+python -m model.stochastic --scenarios S1 S4            # two scenarios, probabilities rescaled to 0.846 / 0.154
+python -m model.stochastic --no-goal                    # without the 3,000 MW target: the economic build
+python -m model.stochastic --re-sheet RE_2030_CLCPA     # CLCPA renewable capacities
+```
+
+```python
+from model.config import DEFAULTS
+from model.stochastic import run
+Xs, sol, info, out_dir = run(dict(DEFAULTS, vss=True, probabilities={"S1": 0.4, "S2": 0.2, "S3": 0.2, "S4": 0.2}))
+```
+
+Each run writes `results/STO_<scenarios>_<tag>_<time>/` (git-ignored):
+
+| file | content |
+|---|---|
+| `summary.txt` | costs, siting, scenario table, EUE, VSS, checks |
+| `siting.csv` | new storage by zone (same columns as the deterministic run, so `plot_siting` works) |
+| `scenarios.csv` | per scenario: probability, peak demand, generation and unserved-demand cost, unserved MWh and hours, curtailment, oil use, battery discharge, fuel-limit hours |
+| `eue_by_zone.csv` | unserved energy by zone and scenario, and its expectation (EUE) |
+| `line_util.csv` | share of hours at >= 95 % of the limit, weighted by the scenario probabilities |
+| `zone_hourly_<S>.csv.gz`, `gen_hourly_<S>.csv.gz`, `line_flow_<S>.csv.gz` | hourly results of each scenario |
+| `run.json`, `siting_map.png` / `.pdf` | settings and totals; the map |
+
+**Evaluation metrics** (formulation document, Section 4.5)
+
+- `EUE = sum_w pi_w * unserved energy_w`, by zone and by scenario. Always reported.
+- `VSS = EEV - RP` with `--vss`. `RP` is the stochastic optimum. For `EEV` the deterministic model is solved on
+  `vss_scenario` (S1, the typical winter), its investment is fixed, and all scenarios are operated with it.
+  `RP` is known only within the MIP gap, `EEV` is exact (an LP). The summary flags a VSS that is smaller than the gap of `RP`;
+  lower `mip_gap` in that case.
+
+**Size.** A full-year run has four times the operating variables of the deterministic model (about 5.7 million variables and
+3 million constraints), still with 11 binaries. It has only been run on short horizons so far (HiGHS, 7 and 28 days);
+the full-year run needs a full Gurobi licence and has not been timed. A short horizon scales the operating cost to a year
+(x 8760 / hours), so a window around the cold event overstates the yearly cost of that event: use it to test, not to report.
+
 ## Siting map
 
 Drawn automatically at the end of every run (`siting_map.png` / `.pdf` in the run folder). To redraw or compare runs:
@@ -52,7 +110,9 @@ python -m model.plot_siting results/DET_S4_... --style schematic                
 - Grey note = policy goal and existing storage. Links: width = limit; orange = at >= 95 % of the limit in >= 10 % of
   hours (listed bottom left with that share).
 
-## What the deterministic model contains
+## What the models contain
+
+Both models have the same constraints; the stochastic model writes the operation once per scenario.
 
 First stage (MILP): `v_z` binary siting, `xP_z`, `xE_z` Li-ion power and energy per zone
 

@@ -2,4 +2,8 @@ pandas>=2.0
 numpy>=1.24
 openpyxl>=3.1
 matplotlib>=3.7
+# planning models (model/): gurobipy builds the model and needs scipy for its matrix interface
+scipy>=1.10
+gurobipy>=11.0
+# highspy is only needed for --solver highs (no Gurobi licence): pip install highspy
 # shapely is only needed to rebuild data_raw/gis/nyiso_zones_approx.geojson (scripts/build_zone_map.py)

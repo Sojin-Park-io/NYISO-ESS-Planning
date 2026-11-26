@@ -14,7 +14,7 @@ with winter-storm scenarios. No imports.
 | `load_data.py` | `load_all("data_v3")`, `fleet_2030`, `network_2030`, `winter_scenario`, `scenario_set` |
 | `scripts/` | `build_data_v3.py` (rebuilds `data_v3/` from `data_raw/`), `parse_gb26*.py` (Gold Book PDF -> csv), `aggregate_generators.py` (representative generators -> `data_v3/GenAgg_v3.xlsx`) |
 | `docs/` | model formulation (`nyiso_storage_planning.tex` / `.pdf`) |
-| `model/` | optimisation code: `deterministic.py` (Step 1). See `model/README.md` |
+| `model/` | optimisation code: `deterministic.py` (one scenario) and `stochastic.py` (two-stage, four winter scenarios). See `model/README.md` |
 | `data_raw/` | original sources (Gold Book PDF, NYgrid files) and `SOURCES.md`, the register of every source and link |
 
 `DataSources_v3.xlsx` lists the source of every sheet and column; sheet `ModelDataCheck` lists which
@@ -53,4 +53,4 @@ python scripts/build_data_v4.py   # data_v3 -> data_v4 (model inputs only)
 - A new data version (`v4`) goes in a new folder `data_v4/`; record what changed in that README sheet and in `DataSources`.
 - Files over ~50 MB (e.g. multi-year hourly data) go in `data_raw/` or Git LFS, not plain git.
 
-Requirements: Python 3.10+, `pandas`, `numpy`, `openpyxl` (`pip install -r requirements.txt`).
+Requirements: Python 3.10+, `pandas`, `numpy`, `openpyxl`; the models also need `scipy`, `gurobipy` and `matplotlib` (`pip install -r requirements.txt`).
