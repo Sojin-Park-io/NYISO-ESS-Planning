@@ -1,0 +1,139 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{booktabs,longtable,array}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\Z}{\mathcal{Z}}
+\newcommand{\T}{\mathcal{T}}
+\newcommand{\Om}{\Omega}
+
+\title{Zonal Energy Storage Planning for the 2030 NYISO Grid:\\
+Extension with a Limit on Unserved Energy}
+\author{Cihang Huang \and Sojin Park\\[2pt]
+\small The University of Texas at Austin}
+\date{\today}
+
+\begin{document}
+\maketitle
+\sloppy
+
+\noindent This document extends the formulation in
+\texttt{docs/nyiso\_storage\_planning.tex} (the \emph{base document}) with a
+reliability constraint. It can be combined with the reserve, large-load and
+cold-weather outage extensions, which stay as they are. Symbols that are not
+defined here are those of the base document. The extension is implemented in
+\texttt{model/stochastic\_reliability.py}. It needs no new data file.
+
+%======================================================================
+\section{What is added}
+%======================================================================
+In the base model unserved demand is only priced, at the value of lost load
+$c^{\mathrm{LS}}$. With the base data that price is too low for storage to pay
+for itself, so without the storage target the model builds nothing and accepts
+the unserved energy. The extension adds a limit on unserved energy: a
+reliability target that must be met whatever it costs. Storage is then built to
+meet the target, and the result shows what the target costs.
+
+%======================================================================
+\section{Formulation}
+%======================================================================
+Let the unserved energy of zone $z$ in scenario $\omega$, per year, be
+\begin{equation}\label{eq:rel-u}
+U^{\omega}_{z} = \kappa \sum_{t\in\T} u^{\omega}_{z,t}, \qquad
+U^{\omega} = \sum_{z\in\Z} U^{\omega}_{z},
+\end{equation}
+where $u^{\omega}_{z,t}$ is the unserved firm demand. With the large-load
+extension, flexible load that was reduced is not part of $u$. One of the
+following sets of constraints is added to the two-stage model; everything else
+is unchanged.
+\begin{align}
+& U^{\omega} \le \overline{U}^{\omega}, && \forall \omega\in\Om, && \text{(by scenario)} \label{eq:rel-s}\\
+& \sum_{\omega\in\Om}\pi_\omega\, U^{\omega} \le \overline{U}, && && \text{(expected)} \label{eq:rel-e}\\
+& \sum_{\omega\in\Om}\pi_\omega\, U^{\omega}_{z} \le \overline{U}_{z}, && \forall z\in\Z, && \text{(by zone)} \label{eq:rel-z}\\
+& U^{\omega}_{z} \le \overline{U}^{\omega}_{z}, && \forall z\in\Z,\ \omega\in\Om. && \text{(by zone and scenario)} \label{eq:rel-zs}
+\end{align}
+The constraints are linear in the operating variables. Those with a scenario
+index, \eqref{eq:rel-s} and \eqref{eq:rel-zs}, belong to the second stage of
+that scenario. The expected-value constraints \eqref{eq:rel-e} and
+\eqref{eq:rel-z} link the scenarios, like the investment does.
+
+\paragraph{The limit $\overline{U}$} is set in one of three ways.
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Fraction.} $\overline{U}=\phi\,U^{\star}$, where $U^{\star}$ is
+        the unserved energy of the same model solved without the limit and
+        $\phi\in[0,1]$. The model is solved twice. With $\phi=0.5$ by scenario
+        this is the experiment proposed by C.~Huang.
+  \item \textbf{Percent of demand.} $\overline{U}=\varepsilon\cdot$ annual
+        demand (of the scenario, in expectation, or of the zone). This is a
+        normalized expected unserved energy.
+  \item \textbf{MWh per year}, given directly.
+\end{itemize}
+
+\paragraph{Feasibility.} The unserved-demand variables made every recourse
+problem feasible. With a limit this is no longer guaranteed: a limit that
+storage cannot meet makes the problem infeasible, and no solution is reported.
+
+%======================================================================
+\section{Relation to the value of lost load}
+%======================================================================
+A limit on unserved energy and a higher value of lost load describe the same
+trade-off. For the limit \eqref{eq:rel-e} with multiplier $\mu\ge0$, the
+Lagrangian of the model prices unserved energy at $c^{\mathrm{LS}}+\mu$. Each
+limit therefore corresponds to a value of lost load at which the model without
+a limit would choose the same expected unserved energy, and the series of runs
+with increasing $c^{\mathrm{LS}}$ and the series with decreasing $\overline{U}$
+trace the same curve of cost against reliability. The limit states the target
+directly; the price states what one is willing to pay.
+
+The implementation reports the average cost of the limit,
+\begin{equation}\label{eq:rel-cost}
+\frac{\big(C-c^{\mathrm{LS}}\,\mathrm{EUE}\big)-\big(C^{\star}-c^{\mathrm{LS}}\,\mathrm{EUE}^{\star}\big)}
+     {\mathrm{EUE}^{\star}-\mathrm{EUE}} \qquad [\$/\mathrm{MWh\ avoided}],
+\end{equation}
+where $C$ is the objective and $\mathrm{EUE}=\sum_\omega\pi_\omega U^{\omega}$,
+with a star for the run without the limit. It is to be compared with
+$c^{\mathrm{LS}}$.
+
+%======================================================================
+\section{Choice of the limit}
+%======================================================================
+\begin{itemize}[leftmargin=*]
+  \item There is no official limit on unserved energy for New York, neither
+        statewide nor by zone. The NYSRC resource adequacy criterion is a loss
+        of load expectation of at most 0.1 event-days per year; the NYSRC
+        reports expected unserved energy for information and has no criterion
+        for it. Locational requirements for zones J and K are capacity
+        requirements derived from that criterion, not limits on unserved
+        energy.
+  \item A fraction of the model's own unserved energy is a relative target
+        without an outside reference. A normalized limit, as a share of demand,
+        can be compared with criteria used elsewhere, which are typically below
+        0.002\,\% of annual energy. The base model without new storage has an
+        expected unserved energy of about 3{,}260~MWh per year, 0.0020\,\% of
+        demand.
+  \item \textbf{Zonal limits.} In this model the zone in which demand is left
+        unserved is to a large extent arbitrary: the scarcity is a shortage of
+        fuel-limited generation in zones F--K as a whole, and the transport
+        network lets the model place the shortfall in almost any zone at no
+        extra cost. A zonal limit as a fraction of the model's own zonal
+        result would inherit that arbitrary pattern. A zonal limit as a share
+        of zonal demand does not, but it acts mainly like a statewide limit
+        unless a link into the zone is congested in the hours of shortage.
+\end{itemize}
+
+%======================================================================
+\section{Limits of the extension}
+%======================================================================
+\begin{itemize}[leftmargin=*]
+  \item The limit forces investment. A result with the limit shows the cost of
+        a reliability target, not that storage is profitable.
+  \item The limit applies to the four scenarios of the model. It is not a
+        probabilistic adequacy assessment with random outages.
+  \item A limit by scenario treats a rare scenario like a likely one; a limit
+        on the expectation can leave one scenario with most of the shortfall.
+\end{itemize}
+
+\end{document}
