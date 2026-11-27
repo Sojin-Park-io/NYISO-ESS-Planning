@@ -75,7 +75,7 @@ Each run writes `results/STO_<scenarios>_<tag>_<time>/` (git-ignored):
 |---|---|
 | `summary.txt` | costs, siting, scenario table, EUE, VSS, checks |
 | `siting.csv` | new storage by zone (same columns as the deterministic run, so `plot_siting` works) |
-| `scenarios.csv` | per scenario: probability, peak demand, generation and unserved-demand cost, unserved MWh and hours, curtailment, oil use, battery discharge, fuel-limit hours |
+| `scenarios.csv` | per scenario: probability, winter peak demand (Dec-Feb; this is what differs between scenarios) and annual peak demand, generation and unserved-demand cost, unserved MWh and hours, curtailment, oil use, battery discharge, fuel-limit hours |
 | `eue_by_zone.csv` | unserved energy by zone and scenario, and its expectation (EUE) |
 | `line_util.csv` | share of hours at >= 95 % of the limit, weighted by the scenario probabilities |
 | `zone_hourly_<S>.csv.gz`, `gen_hourly_<S>.csv.gz`, `line_flow_<S>.csv.gz` | hourly results of each scenario |

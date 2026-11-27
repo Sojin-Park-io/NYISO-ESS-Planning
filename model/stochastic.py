@@ -35,6 +35,7 @@ from model.inputs import build_inputs, scenario_table, X_BIG  # noqa: E402
 from model.deterministic import add_first_stage, add_operation, build_model as build_det, solve  # noqa: E402
 
 FIRST = ["v", "xP", "xE"]
+WINTER_PEAK_MONTHS = (12, 1, 2)      # the scenarios differ only in the winter: report the peak of these months
 
 
 # ================================================================================================================
@@ -179,7 +180,10 @@ def report(Xs, scen, sol, info, cfg, out_dir, vss=None, timing=None):
         fuel_bind = int(((X.fuel_gas_gen @ p[:, X.fuel_hours]) > X.fuel_gas_cap - 1).sum()) if len(X.fuel_hours) else 0
         eue[s] = shed.sum(1) * hs
         gen_c, shed_c = costs[s]
-        srows.append(dict(scenario=s, label=label, probability=round(prob, 4), peak_demand_mw=round(float(X.demand.sum(0).max())),
+        load = X.demand.sum(0); in_winter = np.isin(X.ts.month, WINTER_PEAK_MONTHS)
+        srows.append(dict(scenario=s, label=label, probability=round(prob, 4),
+                          winter_peak_demand_mw=round(float(load[in_winter].max())) if in_winter.any() else np.nan,
+                          annual_peak_demand_mw=round(float(load.max())),
                           generation_musd=round(gen_c / 1e6, 1), shedding_musd=round(shed_c / 1e6, 1), operating_musd=round((gen_c + shed_c) / 1e6, 1),
                           unserved_mwh=round(float(shed.sum() * hs), 1), unserved_hours=int((shed.sum(0) > 1e-3).sum()),
                           peak_unserved_mw=round(float(shed.sum(0).max()), 1),
