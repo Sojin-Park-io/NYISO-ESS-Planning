@@ -1,0 +1,235 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{booktabs,longtable,array}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\Z}{\mathcal{Z}}
+\newcommand{\G}{\mathcal{G}}
+\newcommand{\T}{\mathcal{T}}
+\newcommand{\Om}{\Omega}
+
+\title{Zonal Energy Storage Planning for the 2030 NYISO Grid:\\
+Extension with Cold-Weather Generator Outages}
+\author{Cihang Huang \and Sojin Park\\[2pt]
+\small The University of Texas at Austin}
+\date{\today}
+
+\begin{document}
+\maketitle
+\sloppy
+
+\noindent This document extends the formulation in
+\texttt{docs/nyiso\_storage\_planning.tex} (the \emph{base document}). It can
+be combined with the reserve extension
+(\texttt{nyiso\_storage\_planning\_reserve.tex}) and the large-load extension
+(\texttt{nyiso\_storage\_planning\_largeload.tex}); all three stay as they are.
+Symbols that are not defined here are those of the base document, and its
+equations are cited by name, e.g.\ (gmax) for the generator capability limit.
+The extension is implemented in \texttt{model/stochastic\_outage.py} and reads
+\texttt{data\_v4/Outage\_v4.xlsx} in addition to the other inputs.
+
+%======================================================================
+\section{What is added}
+%======================================================================
+In the base model every generator is available at its full winter capability
+in every hour, also in the coldest hours of a cold spell. In reality the forced
+outage rate of thermal generators rises steeply below about $-10\,^{\circ}$C.
+The extension lowers the capability of the generators in cold hours.
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Temperature.} Each scenario gets an hourly temperature for each
+        zone. Temperature was not part of the base model; it enters here only
+        through the generator capability.
+  \item \textbf{Outage rate.} A table gives the forced outage rate by unit type
+        and temperature. Only its increase above the rate at
+        $10\,^{\circ}$C is used: the model has no outages in normal weather
+        either, and the extension adds the cold-weather part alone.
+  \item \textbf{Expected value.} A representative generator stands for several
+        units, so its capability is multiplied by one minus the increment. The
+        model stays a linear program in the operating variables and gets no new
+        variable or constraint.
+  \item \textbf{Scope.} By default the increment applies only inside the
+        cold-event windows of scenarios 2, 3 and 4. As an alternative it applies
+        in every hour of December--February in all four scenarios.
+\end{itemize}
+
+%======================================================================
+\section{Additional nomenclature}
+%======================================================================
+\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{@{}p{0.22\textwidth}p{0.74\textwidth}@{}}
+$\Theta^{\omega}_{z,t}$ & Temperature in zone $z$, hour $t$, scenario $\omega$ [$^{\circ}$C] \\
+$\rho_{k}(\Theta)$ & Forced outage rate of unit type $k$ at temperature $\Theta$ (linear between the table values; below $-15\,^{\circ}$C the value at $-15\,^{\circ}$C) \\
+$\Theta^{\mathrm{ref}}$ & Reference temperature, $10\,^{\circ}$C \\
+$\delta_{k}(\Theta)$ & Cold-weather increment, Eq.~\eqref{eq:o-inc} \\
+$k(g),\; z(g)$ & Unit type and zone of generator $g$ \\
+$\T^{\mathrm{out},\omega} \subseteq \T$ & Hours of scenario $\omega$ in which the increment applies \\
+$\gamma$ & Multiplier of the increment (1 in the base case; for sensitivity runs) \\
+$\overline{P}^{\,\omega}_{g,t}$ & Capability of generator $g$ after derating, Eq.~\eqref{eq:o-cap} [MW] \\
+\end{longtable}
+
+%======================================================================
+\section{Formulation}
+%======================================================================
+\paragraph{Increment.}
+\begin{equation}\label{eq:o-inc}
+\delta_{k}(\Theta) = \max\left\{0,\; \rho_{k}(\Theta) - \rho_{k}(\Theta^{\mathrm{ref}})\right\}
+\quad\text{for } \Theta < \Theta^{\mathrm{ref}}, \qquad
+\delta_{k}(\Theta) = 0 \quad\text{otherwise.}
+\end{equation}
+
+\paragraph{Derated capability.} For all $g\in\G$, $t\in\T$ and scenarios
+$\omega$:
+\begin{equation}\label{eq:o-cap}
+\overline{P}^{\,\omega}_{g,t} =
+\begin{cases}
+\overline{P}_{g,t}\left(1 - \gamma\,\delta_{k(g)}\!\left(\Theta^{\omega}_{z(g),t}\right)\right), & t\in\T^{\mathrm{out},\omega},\\[3pt]
+\overline{P}_{g,t}, & \text{otherwise.}
+\end{cases}
+\end{equation}
+This is computed before the optimization.
+
+\paragraph{Change to the model.} The capability limit (gmax) of the base
+document becomes, in scenario $\omega$,
+\begin{equation}\label{eq:o-gmax}
+p^{\omega}_{g,t} + p^{\mathrm{oil},\omega}_{g,t} \le \overline{P}^{\,\omega}_{g,t},
+\qquad \forall g\in\G,\ t\in\T,
+\end{equation}
+with $p^{\mathrm{oil}}\equiv 0$ for generators that are not dual-fuel. Wherever
+else the capability appears it is replaced in the same way; with reserves on,
+this is the generator headroom of the reserve extension. Everything else is
+unchanged: the objective, the investment constraints, the fuel constraints and
+their caps, the storage and network constraints, and the demand.
+
+\paragraph{Scenarios.} The capability now depends on the scenario. In the base
+document only the demand, and with it the fuel hours and caps, differed between
+scenarios. The first-stage decision is still taken before the scenario is
+known, and the two-stage structure is the same.
+
+%======================================================================
+\section{Data}
+%======================================================================
+\subsection{Forced outage rate}
+\begin{center}
+\small
+\begin{tabular}{@{}rccccc@{}}
+\toprule
+$\Theta$ [$^{\circ}$C] & Combined cycle & Combustion turbine & Steam turbine & Diesel & Nuclear \\
+\midrule
+\multicolumn{6}{@{}l}{\emph{Forced outage rate $\rho_k$ [\%]}}\\
+$10$ & 2.6 & 2.1 & 8.3 & 10.2 & 2.0 \\
+$0$ & 3.3 & 3.1 & 9.0 & 11.6 & 1.8 \\
+$-5$ & 4.8 & 5.1 & 10.0 & 13.7 & 1.7 \\
+$-10$ & 8.1 & 9.9 & 11.1 & 16.9 & 1.8 \\
+$-15$ & 14.9 & 20.0 & 13.2 & 21.1 & 1.8 \\[3pt]
+\multicolumn{6}{@{}l}{\emph{Increment $\delta_k$ [\%]}}\\
+$0$ & 0.8 & 1.0 & 0.7 & 1.3 & 0 \\
+$-5$ & 2.2 & 3.0 & 1.7 & 3.4 & 0 \\
+$-10$ & 5.6 & 7.8 & 2.8 & 6.7 & 0 \\
+$-15$ and below & 12.3 & 17.9 & 4.9 & 10.9 & 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+The table is the file \texttt{gen\_temp\_FOR.csv} of the NYgrid-python data
+set. Jet engines use the combustion turbine column, internal combustion units
+the diesel column. The nuclear rate does not rise in the cold, so its increment
+is zero. Hydro, wind and solar are not derated.
+
+\subsection{Temperature}
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Source.} Hourly temperature at 2~m from the ERA5 reanalysis
+        (Open-Meteo), at one point per zone: Buffalo (A), Rochester (B),
+        Syracuse (C), Massena (D), Utica (E), Albany (F), Poughkeepsie (G),
+        Millwood (H), Yonkers (I), New York City (J), Islip (K).
+  \item \textbf{Outside the event windows.} The temperature of the same
+        calendar hour of 2021, the weather year of the load, wind and solar
+        shapes of the model.
+  \item \textbf{Inside the event window of scenarios 2, 3, 4.} The observed
+        temperature of the source event, hour by hour: Winter Storm Elliott
+        (22--29 December 2022) for scenario 2 and the January--February 2026
+        cold for scenarios 3 and 4. The event is placed on the 2030 calendar
+        exactly as its load envelope was placed in the base data: the day with
+        the highest load excess falls on the baseline winter peak day.
+  \item \textbf{Shift.} The observed event temperatures are shifted by one
+        constant per zone, so that the coldest day of the event has the NYISO
+        temperature of the NYCA winter peak day at the percentile of the
+        scenario (2026 Gold Book, Table I-20, daily average dry bulb):
+        the 99th percentile for scenarios 2 and 4, the baseline for scenario 3.
+        The demand peak of each scenario was set to the Gold Book forecast of
+        the same percentile, so demand and temperature are consistent.
+\end{itemize}
+\begin{center}
+\small
+\begin{tabular}{@{}lccccccccccc@{}}
+\toprule
+Zone & A & B & C & D & E & F & G & H & I & J & K \\
+\midrule
+Baseline peak day [$^{\circ}$C] & $-12$ & $-12$ & $-12$ & $-16$ & $-14$ & $-12$ & $-11$ & $-9$ & $-10$ & $-8$ & $-7$ \\
+99th percentile [$^{\circ}$C] & $-21$ & $-21$ & $-22$ & $-27$ & $-24$ & $-22$ & $-19$ & $-18$ & $-17$ & $-16$ & $-16$ \\
+Elliott, coldest day observed & $-12$ & $-13$ & $-13$ & $-9$ & $-14$ & $-12$ & $-12$ & $-12$ & $-11$ & $-11$ & $-11$ \\
+2026 cold, coldest day observed & $-17$ & $-16$ & $-17$ & $-21$ & $-21$ & $-18$ & $-16$ & $-15$ & $-14$ & $-14$ & $-13$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+The shift is the first or second row minus the third or fourth. For scenario 2
+it lowers the Elliott temperatures by 5 to 17~K; for scenario 4 it lowers the
+2026 temperatures by 2 to 6~K; for scenario 3 it raises them by 4 to 7~K,
+because the observed 2026 cold was colder than a baseline peak day.
+
+\subsection{Scope}
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Setting & $\T^{\mathrm{out},\omega}$ & Scenario 1 \\
+\midrule
+\texttt{event} (default) & hours of the cold-event window of $\omega$ & not derated \\
+\texttt{winter} & all hours of December--February & derated with 2021 temperatures \\
+\bottomrule
+\end{tabular}
+\end{center}
+With \texttt{event} the extension changes nothing outside the events, so a run
+can be compared directly with a run without outages. With \texttt{winter} the
+typical winter also loses capability on its cold days, which is more consistent
+across scenarios but changes all of them.
+
+%======================================================================
+\section{Reported results}
+%======================================================================
+\begin{itemize}[leftmargin=*]
+  \item Capability lost to the cold,
+        $\sum_{g}\big(\overline{P}_{g,t}-\overline{P}^{\,\omega}_{g,t}\big)$, by
+        scenario: mean and maximum over the derated hours, split into zones A--E
+        and F--K, and the coldest temperature.
+  \item The metrics of the other documents (EUE, reserve shortage, VSS).
+\end{itemize}
+
+%======================================================================
+\section{Limits of the extension}
+%======================================================================
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Expected value.} Real outages are lumpy and correlated: in a
+        cold snap many units can fail in the same hours. The expected value
+        spreads the loss evenly and therefore understates the worst hours.
+  \item \textbf{Origin of the table.} The outage rates come with the NYgrid data
+        set and are read as functions of temperature in $^{\circ}$C. They are
+        not NYISO statistics, and they are held constant below
+        $-15\,^{\circ}$C, the coldest row of the table, although the shifted
+        temperatures go lower.
+  \item \textbf{Overlap with the fuel limit.} Cold-weather outages of gas units
+        are partly caused by fuel supply. The winter fuel limit of zones F--K
+        already caps their output, so part of the derating in those zones
+        duplicates it. In fuel-limit hours the caps usually bind before the
+        capability does, so the outages matter most in zones A--E.
+  \item \textbf{Temperature shift.} A constant shift keeps the shape of the
+        observed event but is an assumption; a real 99th-percentile event would
+        have its own shape.
+  \item \textbf{One point per zone} stands for the whole zone.
+  \item \textbf{Scenario 1} is not derated under the default scope, although its
+        peak day is as cold as a baseline peak day.
+\end{itemize}
+
+\end{document}
