@@ -1,0 +1,212 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{booktabs,longtable,array}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\Z}{\mathcal{Z}}
+\newcommand{\T}{\mathcal{T}}
+\newcommand{\Om}{\Omega}
+
+\title{Zonal Energy Storage Planning for the 2030 NYISO Grid:\\
+Extension with Additional Large Loads}
+\author{Cihang Huang \and Sojin Park\\[2pt]
+\small The University of Texas at Austin}
+\date{\today}
+
+\begin{document}
+\maketitle
+\sloppy
+
+\noindent This document extends the formulation in
+\texttt{docs/nyiso\_storage\_planning.tex} (the \emph{base document}) and, when
+reserves are switched on, the reserve extension in
+\texttt{docs/nyiso\_storage\_planning\_reserve.tex}. Both stay as they are.
+Symbols that are not defined here are those of the base document, and its
+equations are cited by name, e.g.\ (bal) for the zonal power balance.
+The extension is implemented in \texttt{model/stochastic\_largeload.py} and
+reads \texttt{data\_v4/LargeLoad\_v4.xlsx} in addition to the other inputs.
+
+%======================================================================
+\section{What is added}
+%======================================================================
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Baseline.} The demand $D_{z,t}$ of the base document is the
+        NYISO baseline forecast for 2030. It already contains the large loads
+        NYISO expects (2026 Gold Book, Table I-14: 1{,}908~MW in winter
+        2030--31). Nothing is changed there.
+  \item \textbf{Additional large loads.} The 2026 Gold Book lists 48 load
+        interconnection requests (Table IV-7, queue of 15 March 2026), all with
+        a proposed in-service date up to 2030. Fourteen are part of Table I-14
+        and therefore of the baseline. The other 34 are added here. They sum to
+        9{,}708~MW in winter and 9{,}773~MW in summer, in zones A, C, D, E, F
+        and H. They are requests, not commitments.
+  \item \textbf{Share.} A case adds a share $\theta\in[0,1]$ of the requested MW
+        in every zone: 25\,\%, 50\,\% or 100\,\%. $\theta=0$ switches the
+        extension off.
+  \item \textbf{Shape.} The added load is flat: the same MW in every hour, with
+        the requested winter MW in November--April and the summer MW in
+        May--October.
+  \item \textbf{Flexible part.} A fraction $\phi$ of the added load can be
+        reduced when the system is short. Reducing it costs $c^{F}$ per MWh.
+        Two cases are compared: $c^{F}=c^{\mathrm{LS}}$, where flexible load is
+        like any other load, and $c^{F}=1{,}000$~\$/MWh.
+  \item \textbf{Fuel limit.} The hours and caps of the winter fuel limit stay
+        those of the baseline demand. The fuel tiers stand for cold weather,
+        and a new data center does not make the weather colder.
+\end{itemize}
+
+%======================================================================
+\section{Additional nomenclature}
+%======================================================================
+\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{@{}p{0.20\textwidth}p{0.76\textwidth}@{}}
+\multicolumn{2}{@{}l}{\emph{Parameters}}\\
+$\overline{L}_{z,t}$ & Requested additional large load in zone $z$ in hour $t$ [MW]: the winter value in November--April, the summer value in May--October \\
+$\theta$ & Share of the requested load that is added, $0\le\theta\le1$ \\
+$\beta$ & Load factor of the added load (1: it runs at its requested MW in every hour) \\
+$L_{z,t}$ & Additional large load, $L_{z,t}=\theta\,\beta\,\overline{L}_{z,t}$ [MW] \\
+$\phi$ & Flexible fraction of the added load \\
+$c^{F}$ & Cost of reducing flexible load [\$/MWh], $c^{F}\le c^{\mathrm{LS}}$ \\[4pt]
+\multicolumn{2}{@{}l}{\emph{Variable (per scenario; a superscript $\omega$ is added in the stochastic model)}}\\
+$u^{F}_{z,t} \ge 0$ & Flexible load reduced in zone $z$ in hour $t$ [MW] \\
+\end{longtable}
+
+\subsection*{Values}
+\begin{center}
+\small
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+Zone & A & C & D & E & F & H & others & NYCA \\
+\midrule
+Requests added & 7 & 7 & 4 & 8 & 6 & 2 & 0 & 34 \\
+$\overline{L}_{z,t}$, winter [MW] & 1{,}775 & 1{,}110 & 2{,}455 & 2{,}843 & 375 & 1{,}150 & 0 & 9{,}708 \\
+$\overline{L}_{z,t}$, summer [MW] & 1{,}790 & 1{,}110 & 2{,}455 & 2{,}843 & 375 & 1{,}200 & 0 & 9{,}773 \\
+In the baseline, winter [MW] & 440 & 180 & 435 & 65 & 0 & 0 & 788 & 1{,}908 \\
+\bottomrule
+\end{tabular}
+\end{center}
+The last row is Table I-14 and is shown only for comparison; it is inside
+$D_{z,t}$. As a check, NYISO's own table of large loads by forecast gives
+9{,}726~MW for all loads minus the baseline. $\beta=1$, $\phi=0.35$ and
+$c^{F}=1{,}000$~\$/MWh are assumptions; $\phi$ is the ratio of flexible load
+(675~MW) to the baseline large loads (1{,}908~MW) in the Gold Book.
+
+%======================================================================
+\section{Changes to the operating problem}\label{sec:con}
+%======================================================================
+\paragraph{Zonal power balance.} The balance (bal) of the base document, for
+all $z\in\Z$, $t\in\T$, becomes
+\begin{equation}\label{eq:l-bal}
+\big[\text{left-hand side of (bal)}\big] + u^{F}_{z,t} \;=\; D_{z,t} + L_{z,t}.
+\end{equation}
+The left-hand side of (bal) holds generation, renewables, net inflow, storage
+and the unserved demand $u_{z,t}$, which is now the unserved \emph{firm} demand.
+
+\paragraph{Limits.} For all $z\in\Z$, $t\in\T$:
+\begin{align}
+& 0 \le u^{F}_{z,t} \le \phi\, L_{z,t}, \label{eq:l-flex}\\
+& 0 \le u_{z,t} \le D_{z,t} + L_{z,t} - u^{F}_{z,t}. \label{eq:l-ls}
+\end{align}
+Constraint \eqref{eq:l-ls} replaces (ls) of the base document.
+
+\paragraph{Unchanged.} All other constraints, including the fuel constraints
+(fuel-gas) and (fuel-tot), keep their form. The set $\T^{\mathrm{fuel}}$ and the
+caps $\overline{\Gamma}^{\mathrm{gas}}_{t}$,
+$\overline{\Gamma}^{\mathrm{tot}}_{t}$ are still set by the tier of the baseline
+NYCA load $\sum_z D_{z,t}$, not of $\sum_z (D_{z,t}+L_{z,t})$. The reserve
+requirements of the reserve extension do not depend on the load and are
+unchanged as well.
+
+%======================================================================
+\section{Objective}
+%======================================================================
+The operating cost (opcost) of the base document gets one more term:
+\begin{equation}\label{eq:l-opcost}
+C^{\mathrm{op},L}(\bm{y}) = C^{\mathrm{op}}(\bm{y}) + \sum_{t\in\T}\sum_{z\in\Z} c^{F}\, u^{F}_{z,t},
+\end{equation}
+where $C^{\mathrm{op}}$ still charges $c^{\mathrm{LS}}$ for the unserved firm
+demand $u_{z,t}$. With reserves on, $C^{\mathrm{op}}$ is the cost
+$C^{\mathrm{op},R}$ of the reserve extension. Because $c^{F}\le c^{\mathrm{LS}}$,
+the model reduces flexible load before it sheds firm load. With
+$c^{F}=c^{\mathrm{LS}}$ the two are the same and $u^{F}$ can be left out.
+
+%======================================================================
+\section{The models}
+%======================================================================
+The investment constraints are those of the base document. The deterministic
+and the two-stage stochastic model are the models of the base document (or of
+the reserve extension) with \eqref{eq:l-bal}--\eqref{eq:l-ls} in place of (bal)
+and (ls) and with \eqref{eq:l-opcost} as the operating cost:
+\begin{equation}\label{eq:l-sto}
+\textbf{(STO-L)}\qquad
+\begin{aligned}
+\min_{\bm{x},\,\{\bm{y}^{\omega}\}} \quad & C^{\mathrm{inv}}(\bm{x})
+   + \kappa \sum_{\omega\in\Om}\pi_\omega\, C^{\mathrm{op},L}(\bm{y}^{\omega})\\
+\text{s.t.}\quad & \text{investment constraints (inv-max)--(inv-tgt)},\\
+& \text{operating constraints with } \eqref{eq:l-bal}\text{--}\eqref{eq:l-ls}
+  \text{ for every scenario } \omega\in\Om,\\
+& \text{the reserve constraints, if reserves are switched on.}
+\end{aligned}
+\end{equation}
+The added load $L_{z,t}$ is the same in every scenario; the scenarios still
+differ only in the baseline demand. With $\theta=0$ the model is the one
+without large loads.
+
+\paragraph{Switches.} The implementation has one switch per extension:
+reserves (on or off), large loads ($\theta$) and, reserved for later,
+cold-weather generator outages. Any combination can be run, so the effect of
+each extension can be compared with the others held fixed.
+
+%======================================================================
+\section{Implementation note}
+%======================================================================
+The code does not rebuild the balance. It keeps the model of the base document
+with the demand $D_{z,t}+L_{z,t}$ and one unserved-demand variable
+$\tilde{u}_{z,t}$ charged at $c^{\mathrm{LS}}$, and adds $u^{F}_{z,t}$ with
+\begin{equation*}
+u^{F}_{z,t} \le \tilde{u}_{z,t}, \qquad u^{F}_{z,t} \le \phi L_{z,t}, \qquad
+\text{objective term } -\left(c^{\mathrm{LS}}-c^{F}\right) u^{F}_{z,t}.
+\end{equation*}
+With $u_{z,t}=\tilde{u}_{z,t}-u^{F}_{z,t}$ this is the same problem as
+\eqref{eq:l-bal}--\eqref{eq:l-opcost}: the cost is
+$c^{\mathrm{LS}}\tilde{u}-(c^{\mathrm{LS}}-c^{F})u^{F}
+ = c^{\mathrm{LS}}u + c^{F}u^{F}$.
+
+%======================================================================
+\section{Reported results}
+%======================================================================
+\begin{itemize}[leftmargin=*]
+  \item Flexible load reduced, $\sum_{t}\sum_{z} u^{F}_{z,t}$, by scenario and
+        zone, with its cost and the number of hours.
+  \item Unserved firm demand and EUE as in the base document; they do not
+        include the flexible load that was reduced.
+  \item New storage by zone next to the zones of the added load.
+\end{itemize}
+
+%======================================================================
+\section{Limits of the extension}
+%======================================================================
+\begin{itemize}[leftmargin=*]
+  \item The added loads are interconnection requests. NYISO did not include
+        them in its baseline forecast, and not all will be built; the share
+        $\theta$ stands for that uncertainty and is not estimated.
+  \item Requests in the baseline are left out completely, although their
+        requested MW (2{,}488~MW in winter) is more than the 1{,}908~MW in the
+        baseline for 2030--31. The difference is not added, so that no load is
+        counted twice.
+  \item A flat shape at the requested MW is an upper estimate of the energy.
+  \item The flexible fraction and its price are assumptions, the same in every
+        zone. The flexible part of the baseline large loads (675~MW in zones A
+        and D) is not made reducible, because it is not clear whether the
+        baseline peak forecast is already net of it.
+  \item No new generation or transmission is built for the new loads. At large
+        shares the system is short in many hours and the results show the size
+        of that gap, not a plan.
+  \item Three requests filed after the Gold Book (NYISO Power Trends 2026:
+        51 proposals, 12{,}670~MW on 1 May 2026) are not included.
+\end{itemize}
+
+\end{document}
