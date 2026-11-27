@@ -259,6 +259,11 @@ def report(Xs, scen, sol, info, cfg, out_dir, vss=None, timing=None):
                        info={k: (float(x) if isinstance(x, (int, float, np.floating)) else str(x)) for k, x in info.items()},
                        investment=inv, generation=exp_gen, shedding=exp_shed, eue_mwh=float(edf.expected.sum()), vss=vss_json, timing_s=timing),
                   fh, indent=1, default=str)
+    try:                                          # the same solution in the standard format of model/export.py (<run>/data/)
+        from model.export import export_run
+        export_run(Xs, scen, sol, cfg, out_dir, info.get("objective"))
+    except Exception as exc:                      # an export problem must not lose the solved run
+        print(f"[export] skipped: {exc!r}")
     return sit, sdf
 
 
