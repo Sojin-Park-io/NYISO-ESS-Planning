@@ -1,23 +1,18 @@
 """
-cases_esscost.py -- sensitivity of the investment to the cost of storage.
+cases_esscost.py -- sensitivity of the investment to the cost of storage: one ratio on the whole storage cost.
 
     python -m model.cases_esscost esscost             # reserves on, 3 GW target: cost x 1.0 / 0.75 / 0.5 / 0.35 / 0.25 / 0.15
-    python -m model.cases_esscost esscost_notarget    # the same without the target: at which cost does the model build on its own
-    python -m model.cases_esscost esscost_energy      # only the energy cost ($/MWh-yr) scaled: what happens to the duration
-    python -m model.cases_esscost esscost_power       # only the power cost ($/MW-yr) scaled
     python -m model.cases_esscost final               # the comparison for the presentation: base / CLCPA / large load 50% / both,
                                                       #   each with and without the 3 GW target (8 cases, normal storage cost)
     python -m model.cases_esscost esscost --horizon 2030-01-27 2 --solver highs      # quick test
 
     from model.cases_esscost import run_cases_esscost, CASE_SETS_ESSCOST
     table, zones, out_dir = run_cases_esscost(CASE_SETS_ESSCOST["esscost"], name="esscost")
-    # own values:
-    run_cases_esscost({"cost x 0.6": dict(ess_cost_scale=0.6), "cost x 0.4, CLCPA": dict(ess_cost_scale=0.4, re_sheet="RE_2030_CLCPA")})
+    # own ratios:
+    run_cases_esscost({f"cost x {k}": dict(ess_cost_scale=k) for k in (1.0, 0.8, 0.6, 0.4, 0.2)})
 
-Settings of a case (on top of every setting of model/cases_outage.py: reserves, large_load_share, cold_outage, re_sheet, ...)
-    ess_cost_scale           multiplies both annualised costs of ESSData_v4 (c_power 48,893 $/MW-yr, c_energy 22,226 $/MWh-yr)
-    ess_power_cost_scale     multiplies the power cost only  (on top of ess_cost_scale)
-    ess_energy_cost_scale    multiplies the energy cost only (on top of ess_cost_scale)
+Setting of a case (on top of every setting of model/cases_outage.py: reserves, large_load_share, cold_outage, re_sheet, ...)
+    ess_cost_scale     multiplies both annualised costs of ESSData_v4 (c_power 48,893 $/MW-yr and c_energy 22,226 $/MWh-yr)
 The site fixed cost is not scaled. Defaults of this module: reserves on, 3 GW target, no large load, no cold outage.
 
 Nothing else changes: the model is model/stochastic_outage.py (all extensions as switches); the two cost numbers are
@@ -42,24 +37,18 @@ LL50 = dict(large_load_share=0.5, large_load_flexible_price=1000.0)
 SCALES = (1.0, 0.75, 0.5, 0.35, 0.25, 0.15)
 
 CASE_SETS_ESSCOST = {
-    # with the target: the build stays at 3,000 MW until storage is cheap enough to pay for more, or for a longer duration
+    # the build stays at 3,000 MW until storage is cheap enough to pay for more, or for a longer duration
     "esscost": {f"cost x {k:g}, 3 GW target": dict(ess_cost_scale=k) for k in SCALES},
-    # without the target: the cost at which the model starts to build on its own
-    "esscost_notarget": {f"cost x {k:g}, no target": dict(ess_cost_scale=k, **NO_GOAL) for k in (1.0, 0.5, 0.35, 0.25, 0.15, 0.1)},
-    # only one of the two cost components: energy (duration) or power
-    "esscost_energy": {f"energy cost x {k:g}, 3 GW target": dict(ess_energy_cost_scale=k) for k in (1.0, 0.5, 0.25, 0.1)},
     # the final comparison at the normal cost: the two futures (renewable build, large loads), each with and without the target
     "final": {f"{nm}, {'3 GW target' if g else 'no target'}": dict(ch, **({} if g else NO_GOAL))
               for g in (True, False)
               for nm, ch in (("base", {}), ("CLCPA", dict(re_sheet="RE_2030_CLCPA")), ("large load 50%", dict(LL50)),
                              ("CLCPA + large load 50%", dict(LL50, re_sheet="RE_2030_CLCPA")))},
-    "esscost_power": {f"power cost x {k:g}, 3 GW target": dict(ess_power_cost_scale=k) for k in (1.0, 0.5, 0.25, 0.1)},
 }
 
 
-def _scales(cfg):
-    k = float(cfg.get("ess_cost_scale") or 1.0)
-    return k * float(cfg.get("ess_power_cost_scale") or 1.0), k * float(cfg.get("ess_energy_cost_scale") or 1.0)
+def _scale(cfg):
+    return float(cfg.get("ess_cost_scale") or 1.0)
 
 
 def run_cases_esscost(case_set, name="esscost", common=None):
@@ -68,8 +57,8 @@ def run_cases_esscost(case_set, name="esscost", common=None):
     keep = base.build_inputs
 
     def build_inputs(cfg):                       # every model of the chain builds its inputs through stochastic.build_inputs
-        X = keep(cfg); kp, ke = _scales(cfg)
-        return dataclasses.replace(X, c_p=X.c_p * kp, c_e=X.c_e * ke)
+        X = keep(cfg); k = _scale(cfg)
+        return dataclasses.replace(X, c_p=X.c_p * k, c_e=X.c_e * k)
 
     base.build_inputs = build_inputs
     try:
@@ -79,9 +68,9 @@ def run_cases_esscost(case_set, name="esscost", common=None):
     X0 = keep(dict(OUTAGE_DEFAULTS, **(common or {}), scenario="S1"))
     rows = []
     for nm, ch in case_set.items():
-        kp, ke = _scales(ch)
-        rows.append(dict(power_cost_scale=kp, energy_cost_scale=ke, c_power_usd_per_mw_yr=round(X0.c_p * kp, 1), c_energy_usd_per_mwh_yr=round(X0.c_e * ke, 1),
-                         cost_of_2h_usd_per_kw_yr=round((X0.c_p * kp + 2 * X0.c_e * ke) / 1e3, 2), cost_of_4h_usd_per_kw_yr=round((X0.c_p * kp + 4 * X0.c_e * ke) / 1e3, 2)))
+        k = _scale(ch)
+        rows.append(dict(ess_cost_scale=k, c_power_usd_per_mw_yr=round(X0.c_p * k, 1), c_energy_usd_per_mwh_yr=round(X0.c_e * k, 1),
+                         cost_of_2h_usd_per_kw_yr=round((X0.c_p + 2 * X0.c_e) * k / 1e3, 2), cost_of_4h_usd_per_kw_yr=round((X0.c_p + 4 * X0.c_e) * k / 1e3, 2)))
     extra = pd.DataFrame(rows)
     table = pd.concat([table.reset_index(drop=True), extra], axis=1)
     table.to_csv(os.path.join(out, "summary.csv"), index=False)
