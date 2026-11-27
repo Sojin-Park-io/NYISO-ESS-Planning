@@ -267,6 +267,13 @@ def report(X, sol, info, cfg, out_dir):
         json.dump(dict(config={k: (list(v) if isinstance(v, tuple) else v) for k, v in cfg.items()},
                        info={k: (float(v) if isinstance(v, (int, float, np.floating)) else str(v)) for k, v in info.items()},
                        investment=inv, generation=gen_cost, shedding=shed_cost), fh, indent=1, default=str)
+    try:                                          # the same solution in the standard format of model/export.py (<run>/data/)
+        from model.export import export_run
+        sid = cfg["scenario"]
+        export_run({sid: X}, [(sid, "", 1.0)], {(k if k in ("v", "xP", "xE") else f"{k}|{sid}"): a for k, a in sol.items()},
+                   cfg, out_dir, info.get("objective"))
+    except Exception as exc:                      # an export problem must not lose the solved run
+        print(f"[export] skipped: {exc!r}")
     return sit
 
 

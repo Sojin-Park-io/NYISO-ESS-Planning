@@ -1,0 +1,67 @@
+# Results in one format, and the figures (`export.py`, `plot_results.py`)
+
+Every model of this repository (deterministic, stochastic, reserve, large load, cold outage, reliability) writes the
+same files at the end of a run, and one command draws the same figures from them.
+
+## 1. What every run saves: `<run>/data/`
+
+Written by `model/export.py`, called from the report of `deterministic.py` and `stochastic.py` (all extensions go
+through `stochastic.report`, so they need no code of their own).
+
+| file | content |
+|---|---|
+| `investment.csv` | first-stage decision variables by zone: built (0/1), power MW, energy MWh, duration, existing batteries and pumped storage, investment cost |
+| `dispatch_<S>.csv.gz` | NYCA, every hour of scenario S: demand, unserved, flexible load reduced, generation by source (nuclear, gas, oil, other, renewables), curtailment, battery and pumped-storage charge / discharge / state of charge, winter fuel caps and the output counted against them, thermal capability |
+| `zones_<S>.csv.gz` | the same by zone, plus net import |
+| `kpi.csv` | one row per scenario and one row `expected`: see below |
+| `kpi.json` | the same plus the totals of the run |
+
+Numbers in `kpi.csv` (per year): generation and unserved cost, demand and peaks, unserved MWh / hours / largest hour,
+flexible load reduced, GWh by source, curtailment, battery discharge / hours / full cycles / hours at full power,
+pumped-storage discharge, hours with simultaneous charge and discharge (should be 0), hours with a fuel limit and
+hours in which the gas cap or the gas + oil cap binds, lowest thermal capability (cold outage).
+
+Folders made before this file existed have no `data/`. The figures still work for them (the series are rebuilt from
+`zone_hourly` / `gen_hourly`), but only the main numbers are available. Run the case again to get all of them.
+
+## 2. Drawing the figures
+
+```
+python -m model.plot_results results/STOEXT_...            one run       -> <run>/figures/
+python -m model.plot_results results/CASES_outage_...      a case set    -> <cases>/figures/ and the figures of every case
+```
+
+or in Python (Spyder):
+
+```python
+from model.plot_results import plot_all
+plot_all(out_dir)          # out_dir as returned by run(...) or run_cases...(...)
+```
+
+Options: `--year-scenario S4` (scenario of the top panel of `operation_year`), `--winter 2030-01-15 2030-02-20`.
+
+### One run
+
+| figure | shows |
+|---|---|
+| `investment_map` | one map, two bars per zone: new power (MW, blue) and new energy (MWh, orange) on top of the existing batteries (grey). Energy is drawn as MWh / 4: equal heights = a 4-hour battery, a lower orange bar = shorter |
+| `operation_year` | generation mix over the year (daily mean) and the battery in every hour, one row per scenario |
+| `operation_winter` | hourly mix in the winter weeks, one row per scenario, cold-event window shaded |
+| `event_mix` | what supplies the extra demand of a cold event (change against the first scenario, same hours) |
+| `demand_unserved` | demand of all scenarios, unserved demand in every hour (and flexible load reduced), unserved energy by zone |
+| `kpi` | the numbers of `kpi.csv`, one bar per scenario and one for the expectation |
+| `mix_summary.csv` | GWh by source for the horizon and the event window |
+
+### A case set
+
+| figure | shows |
+|---|---|
+| `cases_investment` | one panel per case: power and energy by zone |
+| `cases_kpi` | one panel per number, one bar per case: cost, storage, unserved energy, flexible load, reserve shortage, oil, curtailment, cycles, VSS |
+| `cases_kpi.csv` | the table behind it |
+
+The run folders of the cases must still be next to the `CASES_...` folder (they are, unless moved).
+
+## 3. Colours
+
+Sources and scenarios have fixed colours in every figure (same order everywhere); do not recolour single series.

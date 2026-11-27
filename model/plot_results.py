@@ -1,0 +1,729 @@
+"""
+plot_results.py -- figures of a model run, or of a set of cases. One command for every model of this repository.
+
+    python -m model.plot_results results/STO_S1-S2-S3-S4_base_...          # one run      -> <run>/figures/
+    python -m model.plot_results results/CASES_outage_...                  # a case set   -> <cases>/figures/ (and every case)
+    python -m model.plot_results results/STORES_... --winter 2030-01-15 2030-02-20 --year-scenario S4
+
+    from model.plot_results import plot_all
+    plot_all(out_dir)            # out_dir as returned by run(...) or run_cases(...) of any of the models
+
+Input: the standard files every model writes to <run>/data/ (model/export.py): investment.csv, dispatch_<S>.csv.gz,
+zones_<S>.csv.gz, kpi.csv. Result folders made before export.py existed still work: the series are then rebuilt from
+zone_hourly / gen_hourly (pumped storage as the rest of the NYCA balance), and only the main numbers are available.
+
+Figures of one run (png and pdf)
+  investment_map      one map of the NYISO zones, two bars per zone: new power (MW, left) and new energy (MWh, right),
+                      on top of the existing batteries. Energy is drawn as MWh / 4, so two bars of the same height
+                      mean a 4-hour battery, a lower right bar a shorter one.
+  operation_year      top: generation mix of one scenario over the year (daily mean, GW), cold-event windows marked.
+                      Below: battery charging and discharging in every hour, one row per scenario.
+  operation_winter    hourly generation mix in the winter weeks, one row per scenario, the cold-event window shaded.
+  event_mix           energy by source inside the event window of each scenario minus the first scenario, same hours.
+  demand_unserved     demand of all scenarios (GW), unserved demand in every hour (MW; flexible large load that was
+                      reduced as a second layer), and unserved energy by zone and scenario.
+  kpi                 small multiples, one bar per scenario and one for the expectation: unserved energy and hours, oil,
+                      curtailment, battery cycles and discharge, hours with a binding fuel cap, generation cost.
+  mix_summary.csv     GWh by source, per scenario, for the horizon and for the event window.
+
+Figures of a case set
+  cases_investment    one panel per case: new power and energy by zone (same two bars as on the map).
+  cases_kpi           one panel per number, one bar per case: cost, storage built, unserved energy, oil, curtailment, ...
+  cases_kpi.csv       the table behind it.
+
+How the series are built
+  nuclear, gas, oil, other   primary output by fuel class; oil = oil units + the oil output of dual-fuel units
+  renewables                 wind + solar + hydro used (the model has one renewable series per zone)
+  battery, pumped storage    discharge (+) and charge (-); batteries = existing and new together
+  unserved                   load shedding
+  cold-event window          the hours in which the demand of a scenario differs from the first scenario
+"""
+import argparse
+import json
+import os
+
+import numpy as np
+import pandas as pd
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.dates as mdates  # noqa: E402
+import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.patches import Patch, Rectangle  # noqa: E402
+from matplotlib.lines import Line2D  # noqa: E402
+
+from model import plot_siting as ps  # noqa: E402
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.join(HERE, "..")
+ZONES = list("ABCDEFGHIJK")
+INK, INK2, MUTED, SURFACE = ps.INK, ps.INK2, ps.MUTED, ps.SURFACE
+GRID, EVENT_FILL = "#e3e2de", "#ebeae6"
+
+# categorical colours in a fixed order (stack order bottom -> top). The order was checked for colour-blind separation
+# of neighbouring layers; do not reorder or recolour single entries.
+SOURCES = [("nuclear", "Nuclear", "#257de0"), ("renewables", "Wind, solar, hydro", "#f47230"), ("gas", "Gas", "#00b894"),
+           ("oil", "Oil", "#f2a600"), ("other", "Other thermal", "#ee7fac"), ("pumped", "Pumped storage", "#008a17"),
+           ("battery", "Battery", "#6a4ce2"), ("unserved", "Unserved demand", "#ec4647")]
+KEY = [k for k, _, _ in SOURCES]
+LABEL = {k: lab for k, lab, _ in SOURCES}
+COLOR = {k: c for k, _, c in SOURCES}
+POWER_C, ENERGY_C, EXIST_C = "#257de0", "#f47230", "#b5b4ae"      # power bar, energy bar, existing batteries on the map
+DUR_REF = 4.0                                  # the energy bar is drawn as MWh / DUR_REF: equal bar heights = a 4-hour battery
+SCEN_C = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"]     # scenarios as lines (fixed order)
+UNSERVED_C, FLEX_C = "#ec4647", "#f4a3a3"
+BAR_AT = {"J": (-75.55, 40.05)}                # bar position where the label position of plot_siting leaves too little room above
+
+
+# ================================================================================================================
+# data
+# ================================================================================================================
+def _read(run_dir, name):
+    p = os.path.join(run_dir, name)
+    return pd.read_csv(p, parse_dates=[0]) if os.path.exists(p) else None
+
+
+def _scenarios(run_dir, meta):
+    cfg = meta.get("config", {})
+    if meta.get("scenarios"):
+        scen = [(d["scenario"], float(d["probability"])) for d in meta["scenarios"]]
+        return scen, {s: f"_{s}" for s, _ in scen}
+    s = str(cfg.get("scenario", "S1"))                    # deterministic run: one scenario, old files without a suffix
+    return [(s, 1.0)], {s: ""}
+
+
+def _legacy_frames(run_dir, suffix, cls):
+    """Dispatch and zonal unserved demand from the files written before model/export.py existed."""
+    zh = _read(run_dir, f"zone_hourly{suffix}.csv.gz"); gh = _read(run_dir, f"gen_hourly{suffix}.csv.gz")
+    if zh is None or gh is None:
+        raise FileNotFoundError(f"{run_dir}: neither data/dispatch_*.csv.gz nor zone_hourly{suffix}.csv.gz / gen_hourly{suffix}.csv.gz found")
+    ts = pd.DatetimeIndex(zh.iloc[:, 0]); g = gh.iloc[:, 1:]
+    oilcol = [c for c in g.columns if c.endswith("_oil")]
+    prim = [c for c in g.columns if c not in oilcol]
+    c_of = pd.Series({c: cls.get(c, "OTHER") for c in prim})
+    d = pd.DataFrame(index=ts)
+    d["nuclear"] = g[c_of.index[c_of == "NUC"]].sum(axis=1).values
+    d["gas"] = g[c_of.index[c_of.isin(["GAS", "DUAL"])]].sum(axis=1).values
+    d["oil"] = (g[c_of.index[c_of == "OIL"]].sum(axis=1) + g[oilcol].sum(axis=1)).values
+    d["other"] = g[c_of.index[~c_of.isin(["NUC", "GAS", "DUAL", "OIL"])]].sum(axis=1).values
+    d["renewables"] = zh[[f"{z}_re_used" for z in ZONES]].sum(axis=1).values
+    d["curtailed"] = zh[[f"{z}_re_curtailed" for z in ZONES]].sum(axis=1).values
+    net = zh[[f"{z}_bat_net" for z in ZONES]].sum(axis=1).values
+    d["battery_discharge"] = np.maximum(net, 0.0); d["battery_charge"] = np.maximum(-net, 0.0)
+    d["battery_soc"] = zh[[f"{z}_bat_soc" for z in ZONES]].sum(axis=1).values
+    d["unserved"] = zh[[f"{z}_shed" for z in ZONES]].sum(axis=1).values
+    d["demand"] = zh[[f"{z}_demand" for z in ZONES]].sum(axis=1).values
+    d["flexible_reduced"] = 0.0
+    # pumped storage was not written: it is what is left of the NYCA balance (line flows cancel in the sum over zones)
+    rest = d.demand - d.unserved - (d.nuclear + d.gas + d.oil + d.other + d.renewables + net)
+    rest = rest.where(rest.abs() > 1e-3, 0.0)
+    d["pumped_discharge"] = np.maximum(rest, 0.0); d["pumped_charge"] = np.maximum(-rest, 0.0)
+    u = zh[[f"{z}_shed" for z in ZONES]].copy(); u.columns = ZONES; u.index = ts
+    dz = zh[[f"{z}_demand" for z in ZONES]].copy(); dz.columns = ZONES; dz.index = ts
+    return d, u, dz
+
+
+def load_run(run_dir):
+    """Everything the figures need, from <run>/data/ (model/export.py) or, for older folders, from the earlier files."""
+    sit = pd.read_csv(os.path.join(run_dir, "siting.csv"))
+    meta = {}
+    if os.path.exists(os.path.join(run_dir, "run.json")):
+        with open(os.path.join(run_dir, "run.json")) as fh:
+            meta = json.load(fh)
+    cfg = meta.get("config", {})
+    data_dir = cfg.get("data_dir", "data_v4")
+    data_dir = data_dir if os.path.isabs(data_dir) else os.path.join(ROOT, data_dir)
+    scen, suffix = _scenarios(run_dir, meta)
+    dd = os.path.join(run_dir, "data")
+    standard = os.path.exists(os.path.join(dd, f"dispatch_{scen[0][0]}.csv.gz"))
+    cls = None
+    mix, unserved_z, demand_z = {}, {}, {}
+    for s, _ in scen:
+        if standard:
+            d = pd.read_csv(os.path.join(dd, f"dispatch_{s}.csv.gz"), parse_dates=[0]).set_index("timestamp")
+            z = pd.read_csv(os.path.join(dd, f"zones_{s}.csv.gz"), parse_dates=[0]).set_index("timestamp")
+            u = z[[f"{k}_unserved" for k in ZONES]].copy(); u.columns = ZONES
+            dz = z[[f"{k}_demand" for k in ZONES]].copy(); dz.columns = ZONES
+        else:
+            if cls is None:
+                cls = pd.read_excel(os.path.join(data_dir, "GenData_v4.xlsx"), sheet_name="Generators").set_index("gen_id").fuel_class
+            d, u, dz = _legacy_frames(run_dir, suffix[s], cls)
+        m = d.copy()
+        m["battery"] = d.battery_discharge; m["pumped"] = d.pumped_discharge
+        m["battery_charge"] = -d.battery_charge; m["pumped_charge"] = -d.pumped_charge          # drawn below zero
+        mix[s] = m; unserved_z[s] = u; demand_z[s] = dz
+    # cold-event window: first to last hour in which the demand differs from the first scenario
+    events = {}
+    s0 = scen[0][0]
+    for s, _ in scen[1:]:
+        dif = (demand_z[s].values - demand_z[s0].values)
+        dif = np.abs(dif).max(axis=1) > 0.05
+        if dif.any():
+            idx = np.flatnonzero(dif); events[s] = (mix[s].index[idx[0]], mix[s].index[idx[-1]])
+    # investment table
+    if standard:
+        inv = pd.read_csv(os.path.join(dd, "investment.csv"))
+    else:
+        inv = sit[["zone", "built", "power_mw", "energy_mwh", "duration_h", "existing_battery_mw"]].copy()
+        ex = pd.read_excel(os.path.join(data_dir, "ESSData_v4.xlsx"), sheet_name="Existing")
+        inv["existing_battery_mwh"] = inv.zone.map(ex[ex.type == "battery"].set_index("zone").energy_mwh).fillna(0.0)
+    kpi = pd.read_csv(os.path.join(dd, "kpi.csv")) if standard else _legacy_kpi(scen, mix, inv)
+    hs = 8760.0 / len(mix[s0])
+    return dict(sit=sit, inv=inv, meta=meta, cfg=cfg, scenarios=scen, mix=mix, unserved_z=unserved_z, demand_z=demand_z, events=events,
+                kpi=kpi, hours_scale=hs, run_dir=run_dir, standard=standard)
+
+
+def _legacy_kpi(scen, mix, inv):
+    """The main numbers for folders without data/kpi.csv."""
+    rows = []
+    cap = float(inv.energy_mwh.sum() + inv.existing_battery_mwh.sum())
+    for s, prob in scen:
+        d = mix[s]; hs = 8760.0 / len(d)
+        rows.append(dict(scenario=s, probability=prob, unserved_mwh=d.unserved.sum() * hs, unserved_hours=int((d.unserved > 1e-3).sum()),
+                         peak_unserved_mw=float(d.unserved.max()), flexible_reduced_mwh=d.flexible_reduced.sum() * hs,
+                         oil_gwh=d.oil.sum() * hs / 1e3, curtailed_gwh=d.curtailed.sum() * hs / 1e3,
+                         battery_discharge_gwh=d.battery.sum() * hs / 1e3, battery_discharge_hours=int((d.battery > 1.0).sum()),
+                         battery_full_cycles=d.battery.sum() * hs / cap if cap > 0 else 0.0,
+                         winter_peak_demand_mw=float(d.demand[np.isin(d.index.month, (12, 1, 2))].max()) if np.isin(d.index.month, (12, 1, 2)).any() else np.nan))
+    k = pd.DataFrame(rows)
+    e = {c: float((k.probability * k[c]).sum()) for c in k.columns if c not in ("scenario", "probability")}
+    e.update(scenario="expected", probability=1.0, peak_unserved_mw=float(k.peak_unserved_mw.max()), winter_peak_demand_mw=float(k.winter_peak_demand_mw.max()))
+    return pd.concat([k, pd.DataFrame([e])], ignore_index=True)
+
+
+# ================================================================================================================
+# 1. investment on the zone map: power and energy as two bars per zone
+# ================================================================================================================
+def plot_investment_map(R, out):
+    inv = R["inv"].set_index("zone").reindex(ZONES).fillna(0.0)
+    pw, en = inv.power_mw, inv.energy_mwh
+    pw0, en0 = inv.existing_battery_mw, inv.existing_battery_mwh
+    # one height scale for both bars: energy is drawn as MWh / DUR_REF, so two bars of equal height mean a DUR_REF-hour battery
+    top = max(float((pw + pw0).max()), float(((en + en0) / DUR_REF).max()), 1e-9)
+    H, W, GAP = 0.95, 0.15, 0.035
+    fig, ax = plt.subplots(figsize=(11.8, 8.6), facecolor=SURFACE)
+    fig.subplots_adjust(left=0.01, right=0.99, top=0.88, bottom=0.07)
+    ps._geo_zones(ax)
+    for z, ((lon, lat), side) in ps.GEO_LABEL.items():
+        lon, lat = BAR_AT.get(z, (lon, lat))
+        x, y = lon * ps.KX, lat
+        ax0, ay0 = ps.GEO_ANCHOR[z]
+        if np.hypot(lon - ax0, lat - ay0) > 0.15:          # small zone: bars in empty space, leader line to the zone
+            ax.plot([ax0 * ps.KX, x], [ay0, y], color=MUTED, lw=0.7, zorder=4)
+            ax.scatter([ax0 * ps.KX], [ay0], s=6, color=MUTED, zorder=4)
+        ax.plot([x - W - GAP * 1.6, x + W + GAP * 1.6], [y, y], color=INK2, lw=0.8, zorder=6)
+        tops = []
+        for x0, new, old, col in ((x - W - GAP / 2, pw[z], pw0[z], POWER_C), (x + GAP / 2, en[z] / DUR_REF, en0[z] / DUR_REF, ENERGY_C)):
+            ho, hn = H * old / top, H * new / top
+            if ho > 0:
+                ax.add_patch(Rectangle((x0, y), W, ho, fc=EXIST_C, ec=SURFACE, lw=0.8, zorder=6))
+            if hn > 0:
+                ax.add_patch(Rectangle((x0, y + ho), W, hn, fc=col, ec=SURFACE, lw=0.8, zorder=6))
+            tops.append(ho + hn)
+        if pw[z] > 0.5:
+            txt = f"{pw[z]:,.0f} MW | {en[z]:,.0f} MWh\n{inv.duration_h[z]:.1f} h"
+            ax.text(x, y + max(tops) + 0.05, txt, fontsize=7.6, color=INK, ha="center", va="bottom", zorder=7, fontweight="bold", linespacing=1.25,
+                    bbox=dict(boxstyle="round,pad=0.12", fc=SURFACE, ec="none", alpha=0.85))
+        else:
+            ax.text(x, y + max(tops) + 0.04, "–", fontsize=8, color=MUTED, ha="center", va="bottom", zorder=7)
+        ax.text(x, y - 0.07, f"$\\bf{{{z}}}$ {ps.ZONE_NAME[z]}", fontsize=6.8, color=INK2, ha="center", va="top", zorder=7,
+                bbox=dict(boxstyle="round,pad=0.1", fc=SURFACE, ec="none", alpha=0.8))
+    ax.set_xlim(-80.0 * ps.KX, -71.2 * ps.KX); ax.set_ylim(39.75, 46.05)
+    ax.set_aspect("equal"); ax.axis("off")
+    # scale: two reference bars of equal height
+    mag = 10 ** np.floor(np.log10(top)); ref = mag * (5 if top / mag >= 5 else (2 if top / mag >= 2 else 1))
+    x0, y0 = -79.7 * ps.KX, 44.95
+    ax.plot([x0 - GAP * 1.6, x0 + 2 * W + GAP * 2.6], [y0, y0], color=INK2, lw=0.8)
+    ax.add_patch(Rectangle((x0, y0), W, H * ref / top, fc=POWER_C, ec=SURFACE, lw=0.8))
+    ax.add_patch(Rectangle((x0 + W + GAP, y0), W, H * ref / top, fc=ENERGY_C, ec=SURFACE, lw=0.8))
+    ax.text(x0 + 2 * W + GAP * 3.5, y0 + H * ref / top / 2, f"{ref:,.0f} MW\n{ref * DUR_REF:,.0f} MWh", fontsize=7.5, color=INK2, va="center", linespacing=1.3)
+    ax.text(x0 - GAP * 1.6, y0 - 0.08, f"scale: bars of equal height\n= a {DUR_REF:g}-hour battery", fontsize=7, color=MUTED, va="top", linespacing=1.3)
+    p, e = float(pw.sum()), float(en.sum())
+    fig.suptitle(f"New storage by NYISO zone: power and energy   {R['cfg'].get('scenario', '')}", x=0.015, y=0.965, ha="left", fontsize=13, color=INK, fontweight="bold")
+    fig.text(0.015, 0.918, f"{p:,.0f} MW / {e:,.0f} MWh" + (f", average duration {e / p:.1f} h" if p > 0 else "") + f", in {int((pw > 0.5).sum())} zone(s)",
+             fontsize=9.5, color=INK2, ha="left")
+    fig.legend(handles=[Patch(fc=POWER_C, ec=SURFACE, label="Power, MW (left bar)"), Patch(fc=ENERGY_C, ec=SURFACE, label="Energy, MWh (right bar)"),
+                        Patch(fc=EXIST_C, ec=SURFACE, label="Existing batteries (incl. committed)")],
+               loc="lower left", bbox_to_anchor=(0.015, 0.012), ncol=3, frameon=False, fontsize=8.5)
+    fig.text(0.99, 0.02, "Zone outlines are approximate (county based).", fontsize=7, color=MUTED, ha="right")
+    return _save(fig, out, "investment_map")
+
+
+# ================================================================================================================
+# 2. operation
+# ================================================================================================================
+def _stack(ax, m, scale=1e3, step=False):
+    """Stacked supply (positive) and storage charging (negative), in GW. m: frame with the SOURCES columns."""
+    if step and len(m) > 1:                              # step="post" does not draw the last interval: repeat the last row
+        m = pd.concat([m, m.iloc[[-1]].set_axis([m.index[-1] + (m.index[-1] - m.index[-2])])])
+    x = m.index
+    pos = [m[k].values / scale for k in KEY]
+    ax.stackplot(x, *pos, colors=[COLOR[k] for k in KEY], edgecolor=SURFACE, linewidth=0.25, step="post" if step else None, zorder=2)
+    neg = [m["pumped_charge"].values / scale, m["battery_charge"].values / scale]
+    ax.stackplot(x, *neg, colors=[COLOR["pumped"], COLOR["battery"]], alpha=0.55, edgecolor=SURFACE, linewidth=0.25,
+                 step="post" if step else None, zorder=2)
+    ax.plot(x, m["demand"].values / scale, color=INK, lw=1.1, zorder=4, drawstyle="steps-post" if step else "default")
+    ax.axhline(0, color=INK2, lw=0.6, zorder=3)
+
+
+def _axes_style(ax, ylabel=None):
+    ax.set_facecolor(SURFACE)
+    for sp in ("top", "right"):
+        ax.spines[sp].set_visible(False)
+    for sp in ("left", "bottom"):
+        ax.spines[sp].set_color(GRID)
+    ax.tick_params(colors=INK2, labelsize=8, length=3, color=GRID)
+    ax.grid(axis="y", color=GRID, lw=0.6, zorder=0)
+    ax.set_axisbelow(True)
+    if ylabel:
+        ax.set_ylabel(ylabel, fontsize=8.5, color=INK2)
+
+
+def _mark_event(ax, win, label=None, y=0.985):
+    ax.axvspan(win[0], win[1], color=EVENT_FILL, zorder=0.5, lw=0)
+    if label:
+        ax.text(win[0] + (win[1] - win[0]) / 2, y, label, transform=ax.get_xaxis_transform(), fontsize=7.5, color=INK2,
+                ha="center", va="top", zorder=5)
+
+
+def _legend(fig, loc, anchor, ncol=5, extra=()):
+    h = [Patch(fc=COLOR[k], ec=SURFACE, label=LABEL[k]) for k in KEY]
+    h += [Patch(fc=COLOR["battery"], alpha=0.55, ec=SURFACE, label="Battery charging"), Patch(fc=COLOR["pumped"], alpha=0.55, ec=SURFACE, label="Pumping"),
+          Line2D([0], [0], color=INK, lw=1.2, label="Demand"), Patch(fc=EVENT_FILL, ec="none", label="Cold-event window")]
+    fig.legend(handles=h + list(extra), loc=loc, bbox_to_anchor=anchor, ncol=ncol, frameon=False, fontsize=8, columnspacing=1.4, handlelength=1.4)
+
+
+def plot_operation_year(R, out, scenario=None):
+    scen = [s for s, _ in R["scenarios"]]
+    s_top = scenario or scen[0]
+    m = R["mix"][s_top]
+    daily = m.resample("D").mean()
+    n = len(scen)
+    fig = plt.figure(figsize=(15.5, 4.3 + 1.25 * n), facecolor=SURFACE)
+    gs = fig.add_gridspec(n + 1, 1, height_ratios=[3.3] + [1.0] * n, hspace=0.3, left=0.055, right=0.985, top=0.9, bottom=0.115)
+    ax = fig.add_subplot(gs[0])
+    _stack(ax, daily, step=True)
+    for s, win in R["events"].items():
+        _mark_event(ax, win)
+    if R["events"]:
+        w0 = min(w[0] for w in R["events"].values()); w1 = max(w[1] for w in R["events"].values())
+        ax.text(w0 + (w1 - w0) / 2, 0.985, "cold-event\nwindows", transform=ax.get_xaxis_transform(), fontsize=7.5, color=INK2, ha="center", va="top")
+    _axes_style(ax, "GW, daily mean")
+    ax.set_xlim(m.index[0], m.index[-1]); ax.tick_params(labelbottom=False)
+    ax.set_title(f"Generation mix over the year, scenario {s_top}", loc="left", fontsize=10.5, color=INK, pad=5)
+    bmax = max(max(R["mix"][s].battery.max(), -R["mix"][s].battery_charge.min()) for s in scen) / 1e3
+    for k, s in enumerate(scen):
+        a = fig.add_subplot(gs[k + 1], sharex=ax)
+        mm = R["mix"][s]
+        a.fill_between(mm.index, 0, mm.battery.values / 1e3, step="post", color=COLOR["battery"], lw=0, zorder=2)
+        a.fill_between(mm.index, 0, mm.battery_charge.values / 1e3, step="post", color=COLOR["battery"], alpha=0.5, lw=0, zorder=2)
+        a.axhline(0, color=INK2, lw=0.5, zorder=3)
+        if s in R["events"]:
+            _mark_event(a, R["events"][s])
+        _axes_style(a)
+        a.set_ylim(-bmax * 1.08, bmax * 1.08)
+        gwh = mm.battery.sum() / 1e3; hrs = int((mm.battery > 1.0).sum())
+        prob = dict(R["scenarios"])[s]
+        a.text(0.004, 1.03, f"{s}", transform=a.transAxes, fontsize=9, color=INK, fontweight="bold", va="bottom")
+        a.text(0.03, 1.03, f"p = {prob:.2f}   discharge {gwh:,.0f} GWh in {hrs:,} h   peak {mm.battery.max():,.0f} MW"
+               + (f"   unserved {mm.unserved.sum():,.0f} MWh" if mm.unserved.sum() > 0.5 else ""),
+               transform=a.transAxes, fontsize=8, color=INK2, va="bottom")
+        if k < n - 1:
+            a.tick_params(labelbottom=False)
+        if k == n // 2:
+            a.set_ylabel("Battery, GW\n(+ discharge, − charge)", fontsize=8.5, color=INK2)
+    if (m.index[-1] - m.index[0]).days > 90:
+        a.xaxis.set_major_locator(mdates.MonthLocator()); a.xaxis.set_major_formatter(mdates.DateFormatter("%b"))
+    else:
+        a.xaxis.set_major_locator(mdates.DayLocator(interval=max(1, (m.index[-1] - m.index[0]).days // 12))); a.xaxis.set_major_formatter(mdates.DateFormatter("%b %d"))
+    fig.suptitle("Operation of the year: generation mix and battery use in every hour", x=0.055, y=0.975, ha="left", fontsize=13, color=INK, fontweight="bold")
+    _legend(fig, "lower left", (0.05, 0.005), ncol=6)
+    return _save(fig, out, "operation_year")
+
+
+def _winter_window(R, winter=None):
+    if winter:
+        return pd.Timestamp(winter[0]), pd.Timestamp(winter[1])
+    idx = R["mix"][R["scenarios"][0][0]].index
+    if R["events"]:
+        w0 = min(w[0] for w in R["events"].values()) - pd.Timedelta(days=6); w1 = max(w[1] for w in R["events"].values()) + pd.Timedelta(days=5)
+    else:
+        w0, w1 = pd.Timestamp(idx[0].year, 1, 15), pd.Timestamp(idx[0].year, 2, 15)
+    return max(w0.normalize(), idx[0]), min(w1.normalize(), idx[-1])
+
+
+def plot_operation_winter(R, out, winter=None):
+    scen = [s for s, _ in R["scenarios"]]
+    w0, w1 = _winter_window(R, winter)
+    n = len(scen)
+    fig, axes = plt.subplots(n, 1, figsize=(15.5, 2.55 * n + 1.5), facecolor=SURFACE, sharex=True, sharey=True, squeeze=False)
+    fig.subplots_adjust(left=0.055, right=0.985, top=1 - 0.95 / (2.55 * n + 1.5), bottom=1.05 / (2.55 * n + 1.5), hspace=0.13)
+    for a, s in zip(axes[:, 0], scen):
+        m = R["mix"][s].loc[w0:w1]
+        _stack(a, m, step=True)
+        if s in R["events"]:
+            _mark_event(a, R["events"][s], "cold event")
+        _axes_style(a, "GW")
+        prob = dict(R["scenarios"])[s]
+        peak = m.demand.max()
+        txt = f"p = {prob:.2f}   peak demand {peak / 1e3:,.1f} GW   oil {m.oil.sum() / 1e3:,.0f} GWh   battery discharge {m.battery.sum() / 1e3:,.1f} GWh"
+        txt += f"   unserved {m.unserved.sum():,.0f} MWh" if m.unserved.sum() > 0.5 else "   no unserved demand"
+        a.text(0.004, 1.02, s, transform=a.transAxes, fontsize=9.5, color=INK, fontweight="bold", va="bottom")
+        a.text(0.03, 1.02, txt, transform=a.transAxes, fontsize=8, color=INK2, va="bottom")
+    a.set_xlim(w0, w1)
+    a.xaxis.set_major_locator(mdates.DayLocator(interval=max(1, int((w1 - w0).days / 14)))); a.xaxis.set_major_formatter(mdates.DateFormatter("%b %d"))
+    fig.suptitle("Winter weeks, hour by hour: how the mix changes in a cold event", x=0.055, y=1 - 0.2 / (2.55 * n + 1.5), ha="left",
+                 fontsize=13, color=INK, fontweight="bold")
+    _legend(fig, "lower left", (0.05, 0.004), ncol=6)
+    return _save(fig, out, "operation_winter")
+
+
+def event_table(R):
+    """GWh by source: year and event window, per scenario; and the change against the first scenario in the same hours."""
+    s0 = R["scenarios"][0][0]
+    rows = []
+    cols = KEY + ["battery_charge", "pumped_charge", "curtailed", "demand"]
+    for s, prob in R["scenarios"]:
+        m = R["mix"][s]
+        rows.append(dict(scenario=s, probability=prob, period="horizon", hours=len(m), **{c: m[c].sum() / 1e3 for c in cols}))
+        if s in R["events"]:
+            w = R["events"][s]; a = m.loc[w[0]:w[1]]; b = R["mix"][s0].loc[w[0]:w[1]]
+            rows.append(dict(scenario=s, probability=prob, period="event window", hours=len(a), **{c: a[c].sum() / 1e3 for c in cols}))
+            rows.append(dict(scenario=s, probability=prob, period=f"event window, change vs {s0}", hours=len(a),
+                             **{c: (a[c].sum() - b[c].sum()) / 1e3 for c in cols}))
+    return pd.DataFrame(rows)
+
+
+def plot_event_mix(R, out):
+    s0 = R["scenarios"][0][0]
+    ev = [s for s, _ in R["scenarios"] if s in R["events"]]
+    if not ev:
+        return None
+    tab = event_table(R); tab = tab[tab.period.str.startswith("event window, change")].set_index("scenario")
+    keys = ["gas", "oil", "other", "nuclear", "renewables", "pumped", "battery", "unserved"]
+    hi = max(float(tab[keys].max().max()), 0.0); lo = min(float(tab[keys].min().min()), 0.0)
+    lim = max(hi - lo, 1e-6)
+    fig, axes = plt.subplots(1, len(ev), figsize=(4.6 * len(ev) + 1.4, 4.6), facecolor=SURFACE, sharey=True, squeeze=False)
+    fig.subplots_adjust(left=0.13 if len(ev) > 1 else 0.24, right=0.985, top=0.8, bottom=0.12, wspace=0.07)
+    y = np.arange(len(keys))[::-1]
+    for a, s in zip(axes[0], ev):
+        v = tab.loc[s, keys].values.astype(float)
+        a.barh(y, v, height=0.62, color=[COLOR[k] for k in keys], edgecolor=SURFACE, linewidth=0.8, zorder=2)
+        for yy, x in zip(y, v):
+            if abs(x) >= 0.05:
+                a.text(x + (0.015 * lim if x >= 0 else -0.015 * lim), yy, f"{x:+,.1f}" if abs(x) < 100 else f"{x:+,.0f}", fontsize=8, color=INK,
+                       ha="left" if x >= 0 else "right", va="center")
+        a.axvline(0, color=INK2, lw=0.8, zorder=3)
+        _axes_style(a); a.grid(axis="y", lw=0); a.grid(axis="x", color=GRID, lw=0.6)
+        a.set_xlim(lo - (0.16 * lim if lo < 0 else 0.03 * lim), hi + 0.16 * lim); a.set_yticks(y); a.set_yticklabels([LABEL[k] for k in keys], fontsize=8.5, color=INK)
+        w = R["events"][s]; d = float(tab.loc[s, "demand"])
+        a.set_title(f"{s}", loc="left", fontsize=10.5, color=INK, fontweight="bold", pad=18)
+        a.text(0, 1.012, f"{w[0]:%b %d} – {w[1]:%b %d} ({int(tab.loc[s, 'hours']):,} h)   demand {d:+,.0f} GWh", transform=a.transAxes, fontsize=8, color=INK2, va="bottom")
+        a.set_xlabel(f"GWh, change against {s0} in the same hours", fontsize=8.5, color=INK2)
+    fig.suptitle("What supplies the extra demand of a cold event", x=0.012, y=0.965, ha="left", fontsize=13, color=INK, fontweight="bold")
+    return _save(fig, out, "event_mix")
+
+
+# ================================================================================================================
+# 3. demand and unserved demand
+# ================================================================================================================
+def _unserved_window(R, pad_days=4):
+    """Hours worth showing: around the unserved hours and the cold events; the whole horizon if they are far apart."""
+    idx = R["mix"][R["scenarios"][0][0]].index
+    marks = [t for w in R["events"].values() for t in w]
+    for s, _ in R["scenarios"]:
+        m = R["mix"][s]; hit = m.index[(m.unserved + m.flexible_reduced) > 1e-3]
+        if len(hit):
+            marks += [hit[0], hit[-1]]
+    if not marks:
+        return _winter_window(R)
+    w0, w1 = min(marks) - pd.Timedelta(days=pad_days), max(marks) + pd.Timedelta(days=pad_days)
+    if (w1 - w0).days > 75:
+        return idx[0], idx[-1]
+    return max(w0.normalize(), idx[0]), min(w1.normalize(), idx[-1])
+
+
+def plot_demand_unserved(R, out, window=None):
+    scen = [s for s, _ in R["scenarios"]]; prob = dict(R["scenarios"])
+    col = {s: SCEN_C[k % len(SCEN_C)] for k, s in enumerate(scen)}
+    w0, w1 = (pd.Timestamp(window[0]), pd.Timestamp(window[1])) if window else _unserved_window(R)
+    hs = R["hours_scale"]
+    short = [s for s in scen if (R["mix"][s].unserved + R["mix"][s].flexible_reduced).sum() > 0.5]
+    n = max(len(short), 1)
+    fig = plt.figure(figsize=(15.5, 3.6 + 1.55 * n), facecolor=SURFACE)
+    gs = fig.add_gridspec(n + 1, 2, width_ratios=[3.1, 1.0], height_ratios=[2.2] + [1.0] * n, hspace=0.42, wspace=0.16,
+                          left=0.055, right=0.985, top=1 - 0.95 / (3.6 + 1.55 * n), bottom=0.75 / (3.6 + 1.55 * n))
+    ax = fig.add_subplot(gs[0, 0])
+    for s in scen[::-1]:                                   # first scenario drawn last (on top where the lines coincide)
+        m = R["mix"][s].loc[w0:w1]
+        ax.plot(m.index, m.demand.values / 1e3, color=col[s], lw=1.3, drawstyle="steps-post", zorder=3, label=s)
+    for s, win in R["events"].items():
+        _mark_event(ax, win)
+    _axes_style(ax, "Demand, GW")
+    ax.set_xlim(w0, w1); ax.tick_params(labelbottom=False)
+    ax.set_title("Demand of every scenario (NYCA)", loc="left", fontsize=10.5, color=INK, pad=5)
+    ax.legend(handles=[Line2D([0], [0], color=col[s], lw=1.6, label=f"{s}  (p = {prob[s]:.2f})") for s in scen] + [Patch(fc=EVENT_FILL, ec="none", label="Cold-event window")],
+              loc="upper right", ncol=len(scen) + 1, frameon=False, fontsize=8, handlelength=1.4, columnspacing=1.3, bbox_to_anchor=(1.0, 1.13))
+    umax = max([float((R["mix"][s].unserved + R["mix"][s].flexible_reduced).loc[w0:w1].max()) for s in scen] + [1e-9])
+    last = ax
+    for k, s in enumerate(short):
+        a = fig.add_subplot(gs[k + 1, 0], sharex=ax); last = a
+        m = R["mix"][s].loc[w0:w1]
+        if len(m) > 1:
+            m = pd.concat([m, m.iloc[[-1]].set_axis([m.index[-1] + (m.index[-1] - m.index[-2])])])
+        a.fill_between(m.index, 0, m.unserved.values, step="post", color=UNSERVED_C, lw=0, zorder=2)
+        if m.flexible_reduced.sum() > 0.5:
+            a.fill_between(m.index, m.unserved.values, (m.unserved + m.flexible_reduced).values, step="post", color=FLEX_C, lw=0, zorder=2)
+        if s in R["events"]:
+            _mark_event(a, R["events"][s])
+        _axes_style(a, "MW"); a.set_ylim(0, umax * 1.12)
+        full = R["mix"][s]
+        txt = f"p = {prob[s]:.2f}   unserved {full.unserved.sum() * hs:,.0f} MWh in {int((full.unserved > 1e-3).sum()):,} h   largest hour {full.unserved.max():,.0f} MW" \
+              f" = {100 * (full.unserved / full.demand).max():.1f}% of demand"
+        if full.flexible_reduced.sum() > 0.5:
+            txt += f"   flexible load reduced {full.flexible_reduced.sum() * hs:,.0f} MWh"
+        a.text(0.004, 1.04, s, transform=a.transAxes, fontsize=9.5, color=INK, fontweight="bold", va="bottom")
+        a.text(0.03, 1.04, txt, transform=a.transAxes, fontsize=8, color=INK2, va="bottom")
+        if k < len(short) - 1:
+            a.tick_params(labelbottom=False)
+    if not short:
+        a = fig.add_subplot(gs[1, 0]); a.axis("off")
+        a.text(0.0, 0.6, "No unserved demand in any scenario.", fontsize=10, color=INK2, transform=a.transAxes)
+        ax.tick_params(labelbottom=True)
+    days = (w1 - w0).days
+    if days > 90:
+        last.xaxis.set_major_locator(mdates.MonthLocator()); last.xaxis.set_major_formatter(mdates.DateFormatter("%b"))
+    else:
+        last.xaxis.set_major_locator(mdates.DayLocator(interval=max(1, days // 14))); last.xaxis.set_major_formatter(mdates.DateFormatter("%b %d"))
+    # right: unserved energy by zone and scenario
+    az = fig.add_subplot(gs[:, 1])
+    tab = pd.DataFrame({s: R["unserved_z"][s].sum() * hs for s in scen})
+    tab = tab[tab.sum(axis=1) > 0.5]
+    _axes_style(az); az.grid(axis="y", lw=0); az.grid(axis="x", color=GRID, lw=0.6)
+    az.set_title("Unserved energy by zone", loc="left", fontsize=10.5, color=INK, pad=5)
+    if len(tab):
+        use = [s for s in scen if tab[s].sum() > 0.5]
+        hgt = 0.72 / len(use); y0 = np.arange(len(tab))[::-1]
+        for k, s in enumerate(use):
+            y = y0 + 0.36 - hgt * (k + 0.5)
+            az.barh(y, tab[s].values, height=hgt * 0.92, color=col[s], edgecolor=SURFACE, linewidth=0.8, zorder=2)
+            for yy, v in zip(y, tab[s].values):
+                if v > 0.5:
+                    az.text(v + 0.012 * tab.values.max(), yy, f"{v:,.0f}", fontsize=7.8, color=INK, va="center")
+        az.set_yticks(y0); az.set_yticklabels([f"{z}  {ps.ZONE_NAME[z]}" for z in tab.index], fontsize=8.5, color=INK)
+        az.set_xlim(0, tab.values.max() * 1.2); az.set_ylim(-0.6, len(tab) - 0.4)
+        az.set_xlabel("MWh in the scenario (not weighted by probability)", fontsize=8.5, color=INK2)
+        az.legend(handles=[Patch(fc=col[s], ec=SURFACE, label=s) for s in use], loc="lower right", bbox_to_anchor=(1.0, 1.0), ncol=len(use), frameon=False, fontsize=8)
+    else:
+        az.axis("off")
+    h = [Patch(fc=UNSERVED_C, ec=SURFACE, label="Unserved demand (load shedding)")]
+    if any(R["mix"][s].flexible_reduced.sum() > 0.5 for s in scen):
+        h.append(Patch(fc=FLEX_C, ec=SURFACE, label="Flexible large load reduced"))
+    fig.legend(handles=h, loc="lower left", bbox_to_anchor=(0.05, 0.004), ncol=2, frameon=False, fontsize=8)
+    eue = sum(prob[s] * R["mix"][s].unserved.sum() * hs for s in scen)
+    fig.suptitle(f"Demand and unserved demand   expected unserved energy {eue:,.0f} MWh per year", x=0.055, y=1 - 0.22 / (3.6 + 1.55 * n), ha="left",
+                 fontsize=13, color=INK, fontweight="bold")
+    return _save(fig, out, "demand_unserved")
+
+
+# ================================================================================================================
+# 4. numbers per scenario
+# ================================================================================================================
+KPI_PANELS = [("unserved_mwh", "Unserved energy", "MWh"), ("unserved_hours", "Hours with unserved demand", "h"),
+              ("peak_unserved_mw", "Largest unserved hour", "MW"), ("flexible_reduced_mwh", "Flexible load reduced", "MWh"),
+              ("oil_gwh", "Oil generation", "GWh"), ("curtailed_gwh", "Renewables curtailed", "GWh"),
+              ("battery_discharge_gwh", "Battery discharge", "GWh"), ("battery_full_cycles", "Battery full cycles", "per year"),
+              ("battery_hours_at_full_power", "Battery at full power", "h"), ("pumped_discharge_gwh", "Pumped-storage discharge", "GWh"),
+              ("gas_cap_binding_hours", "Gas cap binding", "h"), ("fuel_cap_binding_hours", "Gas + oil cap binding", "h"),
+              ("generation_cost_musd", "Generation cost", "M$")]
+
+
+def _fmt(v):
+    a = abs(v)
+    return f"{v:,.0f}" if a >= 100 else (f"{v:,.1f}" if a >= 1 else (f"{v:.2f}" if a > 0 else "0"))
+
+
+def plot_kpi(R, out):
+    k = R["kpi"].set_index("scenario")
+    panels = [(c, t, u) for c, t, u in KPI_PANELS if c in k.columns and (k[c].abs().max() > 1e-9 or c in ("unserved_mwh", "curtailed_gwh"))]
+    scen = [s for s in k.index if s != "expected"]
+    names = scen + (["expected"] if "expected" in k.index and len(scen) > 1 else [])
+    colors = [SCEN_C[i % len(SCEN_C)] for i in range(len(scen))] + [INK2] * (len(names) - len(scen))
+    ncol = 4; nrow = int(np.ceil(len(panels) / ncol))
+    fig, axes = plt.subplots(nrow, ncol, figsize=(15.5, 2.5 * nrow + 1.1), facecolor=SURFACE, squeeze=False)
+    fig.subplots_adjust(left=0.04, right=0.99, top=1 - 0.95 / (2.5 * nrow + 1.1), bottom=0.5 / (2.5 * nrow + 1.1), hspace=0.62, wspace=0.22)
+    x = np.arange(len(names))
+    for a, (c, title, unit) in zip(axes.flat, panels):
+        v = k.loc[names, c].astype(float).values
+        a.bar(x, v, width=0.66, color=colors, edgecolor=SURFACE, linewidth=0.8, zorder=2)
+        top = float(np.nanmax(v)) if np.nanmax(v) > 1e-9 else 1.0
+        for xx, vv in zip(x, v):
+            a.text(xx, vv + 0.03 * top, _fmt(vv), fontsize=7.8, color=INK, ha="center", va="bottom")
+        _axes_style(a)
+        a.set_ylim(0, top * 1.2); a.set_xticks(x); a.set_xticklabels(names, fontsize=8, color=INK2)
+        a.set_title(title, loc="left", fontsize=9.5, color=INK, pad=14)
+        a.text(0, 1.03, unit, transform=a.transAxes, fontsize=7.8, color=MUTED, va="bottom")
+    for a in axes.flat[len(panels):]:
+        a.axis("off")
+    inv = R["inv"]; p, e = float(inv.power_mw.sum()), float(inv.energy_mwh.sum())
+    fig.suptitle("Numbers per scenario" + (f"   new storage {p:,.0f} MW / {e:,.0f} MWh" if p > 0 else "   no new storage"), x=0.04, y=1 - 0.25 / (2.5 * nrow + 1.1), ha="left",
+                 fontsize=13, color=INK, fontweight="bold")
+    if "expected" in names:
+        fig.text(0.99, 1 - 0.32 / (2.5 * nrow + 1.1), "expected = probability-weighted mean (peaks: largest of the scenarios)", fontsize=8, color=MUTED, ha="right")
+    return _save(fig, out, "kpi")
+
+
+# ================================================================================================================
+# 5. a set of cases (folder written by run_cases of model/cases*.py)
+# ================================================================================================================
+CASE_PANELS = [("total_musd", "Total cost", "M$ per year"), ("investment_musd", "Investment", "M$ per year"), ("generation_musd", "Generation cost", "M$ per year"),
+               ("power_mw", "New storage power", "MW"), ("energy_mwh", "New storage energy", "MWh"), ("duration_h", "Duration", "h"),
+               ("eue_mwh", "Expected unserved energy", "MWh per year"), ("peak_unserved_mw", "Largest unserved hour", "MW"),
+               ("flexible_reduced_mwh", "Flexible load reduced", "MWh per year"), ("reserve_shortage_musd", "Reserve shortage cost", "M$ per year"),
+               ("oil_gwh", "Oil generation", "GWh"), ("curtailed_gwh", "Renewables curtailed", "GWh"),
+               ("battery_full_cycles", "Battery full cycles", "per year"), ("vss_musd", "Value of the stochastic solution", "M$ per year")]
+
+
+def is_case_set(folder):
+    p = os.path.join(folder, "summary.csv")
+    return os.path.exists(p) and "folder" in pd.read_csv(p, nrows=0).columns
+
+
+def load_cases(cases_dir):
+    """summary.csv of the case set, completed with data/kpi.csv and data/investment.csv of every case where they exist."""
+    t = pd.read_csv(os.path.join(cases_dir, "summary.csv"))
+    t = t.rename(columns={"re_curtailed_gwh": "curtailed_gwh", "oil_dual_gwh": "oil_gwh"})
+    parent = os.path.dirname(os.path.abspath(cases_dir))
+    inv = {}
+    for i, r in t.iterrows():
+        run = os.path.join(parent, str(r["folder"]))
+        t.loc[i, "run_dir"] = run
+        kp = os.path.join(run, "data", "kpi.csv")
+        if os.path.exists(kp):
+            k = pd.read_csv(kp).set_index("scenario").loc["expected"]
+            for c in ("oil_gwh", "curtailed_gwh", "peak_unserved_mw", "battery_full_cycles", "flexible_reduced_mwh"):
+                t.loc[i, c] = float(k[c])
+            inv[r["case"]] = pd.read_csv(os.path.join(run, "data", "investment.csv")).set_index("zone")[["power_mw", "energy_mwh"]]
+    zp = os.path.join(cases_dir, "storage_by_zone.csv")
+    if os.path.exists(zp):                                 # cases whose run folder is gone or has no data/: the zone table
+        z = pd.read_csv(zp).set_index("zone")
+        for c in t.case:
+            if c not in inv and f"{c} | MW" in z.columns:
+                inv[c] = pd.DataFrame({"power_mw": z[f"{c} | MW"], "energy_mwh": z[f"{c} | MWh"]}).reindex(ZONES).fillna(0.0)
+    return t, inv
+
+
+def plot_cases_investment(t, inv, out):
+    cases = [c for c in t.case if c in inv]
+    if not cases:
+        return None
+    ncol = min(3, len(cases)); nrow = int(np.ceil(len(cases) / ncol))
+    top = max(max(float(inv[c].power_mw.max()), float(inv[c].energy_mwh.max()) / DUR_REF) for c in cases)
+    top = max(top, 1e-9)
+    fig, axes = plt.subplots(nrow, ncol, figsize=(5.1 * ncol + 0.6, 2.75 * nrow + 1.35), facecolor=SURFACE, sharey=True, squeeze=False)
+    H = 2.75 * nrow + 1.35
+    fig.subplots_adjust(left=0.065 if ncol > 1 else 0.13, right=0.99, top=1 - 0.95 / H, bottom=0.8 / H, hspace=0.6, wspace=0.06)
+    x = np.arange(len(ZONES)); tot = t.set_index("case")
+    for a, c in zip(axes.flat, cases):
+        v = inv[c].reindex(ZONES).fillna(0.0)
+        a.bar(x - 0.2, v.power_mw.values, width=0.38, color=POWER_C, edgecolor=SURFACE, linewidth=0.6, zorder=2)
+        a.bar(x + 0.2, v.energy_mwh.values / DUR_REF, width=0.38, color=ENERGY_C, edgecolor=SURFACE, linewidth=0.6, zorder=2)
+        for xx, pw in zip(x, v.power_mw.values):
+            if pw > 0.04 * top:
+                a.text(xx, max(pw, v.energy_mwh.values[xx] / DUR_REF) + 0.02 * top, f"{pw:,.0f}", fontsize=7, color=INK, ha="center", va="bottom")
+        _axes_style(a)
+        a.set_xticks(x); a.set_xticklabels(ZONES, fontsize=8.5, color=INK2); a.set_ylim(0, top * 1.16)
+        p, e = float(v.power_mw.sum()), float(v.energy_mwh.sum())
+        a.set_title(str(c), loc="left", fontsize=9.5, color=INK, fontweight="bold", pad=15)
+        a.text(0, 1.03, f"{p:,.0f} MW / {e:,.0f} MWh" + (f" ({e / p:.1f} h)" if p > 0 else "") + (f"   total {tot.loc[c, 'total_musd']:,.1f} M$" if "total_musd" in tot else ""),
+               transform=a.transAxes, fontsize=8, color=INK2, va="bottom")
+    for a in axes.flat[len(cases):]:
+        a.axis("off")
+    for a in axes[:, 0]:
+        a.set_ylabel("MW  (energy: MWh / %g)" % DUR_REF, fontsize=8.5, color=INK2)
+    fig.suptitle("New storage by zone in every case", x=0.012, y=1 - 0.25 / H, ha="left", fontsize=13, color=INK, fontweight="bold")
+    fig.legend(handles=[Patch(fc=POWER_C, ec=SURFACE, label="Power, MW (number above the bars)"),
+                        Patch(fc=ENERGY_C, ec=SURFACE, label=f"Energy, MWh / {DUR_REF:g}  (same height as power = {DUR_REF:g}-hour battery)")],
+               loc="lower left", bbox_to_anchor=(0.012, 0.004), ncol=2, frameon=False, fontsize=8.5)
+    return _save(fig, out, "cases_investment")
+
+
+def plot_cases_kpi(t, out):
+    panels = [(c, ti, u) for c, ti, u in CASE_PANELS if c in t.columns and pd.to_numeric(t[c], errors="coerce").notna().any()
+              and (pd.to_numeric(t[c], errors="coerce").abs().max() > 1e-9 or c in ("eue_mwh", "power_mw"))]
+    n = len(t); ncol = 3; nrow = int(np.ceil(len(panels) / ncol))
+    hax, gap = 0.27 * n + 0.1, 0.85                        # inches: height of one panel, space between two rows
+    H = nrow * hax + (nrow - 1) * gap + 0.9 + 0.45
+    labw = min(0.2, 0.0062 * max(len(str(c)) for c in t.case))
+    fig, axes = plt.subplots(nrow, ncol, figsize=(15.5, H), facecolor=SURFACE, squeeze=False, sharey=True)
+    fig.subplots_adjust(left=0.01 + labw, right=0.985, top=1 - 0.9 / H, bottom=0.45 / H, hspace=gap / hax, wspace=0.1)
+    y = np.arange(n)[::-1]
+    for a, (c, title, unit) in zip(axes.flat, panels):
+        v = pd.to_numeric(t[c], errors="coerce").values.astype(float)
+        vv = np.nan_to_num(v)
+        lo, hi = min(vv.min(), 0.0), (vv.max() if vv.max() > 1e-9 else 1.0)
+        a.barh(y, vv, height=0.64, color=POWER_C, edgecolor=SURFACE, linewidth=0.6, zorder=2)
+        for yy, x0, raw in zip(y, vv, v):
+            a.text(max(x0, 0) + 0.015 * (hi - lo), yy, "–" if np.isnan(raw) else _fmt(raw), fontsize=7.8, color=INK, va="center")
+        _axes_style(a); a.grid(axis="y", lw=0); a.grid(axis="x", color=GRID, lw=0.6)
+        a.set_xlim(lo - (0.05 * (hi - lo) if lo < 0 else 0), hi + 0.2 * (hi - lo)); a.set_ylim(-0.6, n - 0.4)
+        a.set_yticks(y); a.set_yticklabels([str(c_) for c_ in t.case], fontsize=8.2, color=INK)
+        a.set_title(title, loc="left", fontsize=9.5, color=INK, pad=14)
+        a.text(0, 1.03, unit, transform=a.transAxes, fontsize=7.8, color=MUTED, va="bottom")
+    for a in axes.flat[len(panels):]:
+        a.axis("off")
+    fig.suptitle("The cases side by side", x=0.012, y=1 - 0.22 / H, ha="left", fontsize=13, color=INK, fontweight="bold")
+    return _save(fig, out, "cases_kpi")
+
+
+def plot_cases(cases_dir, out=None, each=True):
+    """Figures of a case set; with each=True also the figures of every case that still has its run folder."""
+    t, inv = load_cases(cases_dir)
+    out = out or os.path.join(cases_dir, "figures")
+    files = [plot_cases_investment(t, inv, out), plot_cases_kpi(t, out)]
+    os.makedirs(out, exist_ok=True)
+    t.drop(columns=["changes"], errors="ignore").to_csv(os.path.join(out, "cases_kpi.csv"), index=False)
+    if each:
+        for run in t.run_dir:
+            if os.path.exists(os.path.join(run, "siting.csv")):
+                try:
+                    files += plot_all(run)
+                except Exception as err:                    # one unreadable case must not stop the others
+                    print(f"  figures of {os.path.basename(run)} skipped: {err}")
+    return [f for f in files if f]
+
+
+# ================================================================================================================
+def _save(fig, out, name):
+    os.makedirs(out, exist_ok=True)
+    p = os.path.join(out, name + ".png")
+    fig.savefig(p, dpi=170, facecolor=SURFACE); fig.savefig(os.path.join(out, name + ".pdf"), facecolor=SURFACE)
+    plt.close(fig)
+    return p
+
+
+def plot_all(run_dir, out=None, year_scenario=None, winter=None):
+    """All figures of one run folder, or of a case-set folder (CASES_...). Returns the list of png files."""
+    if is_case_set(run_dir):
+        return plot_cases(run_dir, out)
+    R = load_run(run_dir)
+    out = out or os.path.join(run_dir, "figures")
+    files = [plot_investment_map(R, out), plot_operation_year(R, out, year_scenario), plot_operation_winter(R, out, winter), plot_event_mix(R, out),
+             plot_demand_unserved(R, out), plot_kpi(R, out)]
+    os.makedirs(out, exist_ok=True)
+    event_table(R).round(3).to_csv(os.path.join(out, "mix_summary.csv"), index=False)
+    return [f for f in files if f]
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("run_dir", help="result folder of a model run, or of a case set (CASES_...)")
+    ap.add_argument("--out", default=None, help="folder for the figures (default: <run_dir>/figures)")
+    ap.add_argument("--year-scenario", default=None, help="scenario of the top panel of operation_year (default: the first)")
+    ap.add_argument("--winter", nargs=2, metavar=("START", "END"), default=None, help="dates of operation_winter, e.g. 2030-01-15 2030-02-20")
+    a = ap.parse_args()
+    for f in plot_all(a.run_dir, a.out, a.year_scenario, a.winter):
+        print(f)
+
+
+if __name__ == "__main__":
+    main()
