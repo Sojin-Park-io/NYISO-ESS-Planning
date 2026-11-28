@@ -22,7 +22,9 @@ What every case writes (results/<run folder>/, see model/README.md):
     data/                                       the same as csv, the hourly values, and every variable as an array (npz)
     figures/                                    all figures as png and pdf (drawn automatically after the case is solved)
 and a case set also writes results/CASES_<name>_<time>/ with summary.csv, options.csv, decision_variables_cases.xlsx and
-figures/ (cases_investment, cases_kpi).
+figures/: cases_investment, cases_kpi, investment_map_<case>, congestion_map_<case>, investment_map_all,
+congestion_map_all, and by_case/<case>/ with all figures
+of every case. Everything worth looking at is in that one folder.
 
 The model itself is in model/basic/ (base model) and model/modelingoption/ (one file per option); this file only puts the
 options together, so a result of this file equals the result of the option's own module with the same settings.
@@ -144,6 +146,7 @@ def run(changes=None):
         base.build_inputs = keep
     with open(os.path.join(out_dir, "options.json"), "w") as fh:          # the options this case was solved with
         json.dump({key: cfg[key] for key in OPTIONS}, fh, indent=1, default=str)
+    _drop_old_maps(out_dir, ("siting_map.png", "siting_map.pdf"))
     if cfg.get("plots", True):
         try:
             from model.plot_results import plot_all
@@ -213,8 +216,19 @@ def run_cases(case_set, name="cases", common=None):
             print(f"\ncomparison figures: {len(files)} in {os.path.join(out, 'figures')}")
         except Exception as exc:
             print(f"[figures] skipped: {exc!r}")
+    _drop_old_maps(out, ("siting_compare.png", "siting_compare.pdf"))
     print(f"\ncomparison in {out}")
     return table, zones, out
+
+
+def _drop_old_maps(folder, names):
+    """The base modules still draw their earlier bubble maps; with the figures of plot_results they are not needed here."""
+    if not OPTIONS.get("plots", True):
+        return
+    for n in names:
+        p = os.path.join(folder, n)
+        if os.path.exists(p):
+            os.remove(p)
 
 
 def _value(text):

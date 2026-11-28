@@ -22,7 +22,9 @@ Figures of one run (png and pdf)
   event_mix           energy by source inside the event window of each scenario minus the first scenario, same hours.
   congestion_map      the zone map with the links as pipes: width = limit, filled part = average loading (from the
                       exporting zone), colour = share of hours at >= 95 % of the limit; next to it every link as a bar.
-                      Drawn for the expectation and for the scenario with the most unserved energy (or demand). line_congestion.csv has the numbers.
+                      Two periods: congestion_map = the whole year, congestion_map_event = only the cold-event period
+                      (first to last hour of the cold events, the same hours in every scenario). Each for the mean of the
+                      scenarios and for the scenario with the most unserved energy (_<S>). Numbers: line_congestion(_event).csv.
   demand_unserved     demand of all scenarios (GW), unserved demand in every hour (MW; flexible large load that was
                       reduced as a second layer), and unserved energy by zone and scenario.
   kpi                 small multiples, one bar per scenario and one for the expectation: unserved energy and hours, oil,
@@ -33,6 +35,11 @@ Figures of a case set
   cases_investment    one panel per case: new power and energy by zone (same two bars as on the map).
   cases_kpi           one panel per number, one bar per case: cost, storage built, unserved energy, oil, curtailment, ...
   cases_kpi.csv       the table behind it.
+  investment_map_<nn>_<case>, congestion_map_<nn>_<case>   one map per case, the case name in the title
+                      (congestion_map_<nn>_<case>_<S>: the scenario with the most unserved energy)
+  congestion_map_event_<nn>_<case>                         the same for the cold-event period
+  investment_map_all, congestion_map_all, congestion_map_event_all     the maps of all cases on one sheet
+  by_case/<nn>_<case>/                                     all figures and decision_variables.xlsx of every case
 
 How the series are built
   nuclear, gas, oil, other   primary output by fuel class; oil = oil units + the oil output of dual-fuel units
@@ -197,7 +204,8 @@ def _legacy_kpi(scen, mix, inv):
 # ================================================================================================================
 # 1. investment on the zone map: power and energy as two bars per zone
 # ================================================================================================================
-def plot_investment_map(R, out):
+def plot_investment_map(R, out, label=None, name="investment_map"):
+    """label = case name for the title (case sets); name = file name without extension."""
     inv = R["inv"].set_index("zone").reindex(ZONES).fillna(0.0)
     pw, en = inv.power_mw, inv.energy_mwh
     pw0, en0 = inv.existing_battery_mw, inv.existing_battery_mwh
@@ -243,7 +251,7 @@ def plot_investment_map(R, out):
     ax.text(x0 + 2 * W + GAP * 3.5, y0 + H * ref / top / 2, f"{ref:,.0f} MW\n{ref * DUR_REF:,.0f} MWh", fontsize=7.5, color=INK2, va="center", linespacing=1.3)
     ax.text(x0 - GAP * 1.6, y0 - 0.08, f"scale: bars of equal height\n= a {DUR_REF:g}-hour battery", fontsize=7, color=MUTED, va="top", linespacing=1.3)
     p, e = float(pw.sum()), float(en.sum())
-    fig.suptitle(f"New storage by NYISO zone: power and energy   {R['cfg'].get('scenario', '')}", x=0.015, y=0.965, ha="left", fontsize=13, color=INK, fontweight="bold")
+    fig.suptitle((f"{label}   |   new storage by NYISO zone" if label else f"New storage by NYISO zone: power and energy   {R['cfg'].get('scenario', '')}"), x=0.015, y=0.965, ha="left", fontsize=13, color=INK, fontweight="bold")
     fig.text(0.015, 0.918, f"{p:,.0f} MW / {e:,.0f} MWh" + (f", average duration {e / p:.1f} h" if p > 0 else "") + f", in {int((pw > 0.5).sum())} zone(s)",
              fontsize=9.5, color=INK2, ha="left")
     fig.legend(handles=[Patch(fc=POWER_C, ec=SURFACE, label="Power, MW (left bar)"), Patch(fc=ENERGY_C, ec=SURFACE, label="Energy, MWh (right bar)"),
@@ -252,7 +260,7 @@ def plot_investment_map(R, out):
     fig.text(0.99, 0.02, "Zone outlines are approximate (county based).", fontsize=7, color=MUTED, ha="right")
     names = "   ".join(f"{z} {ps.ZONE_NAME[z]}" for z in ZONES)
     fig.text(0.015, 0.045, names, fontsize=7.4, color=INK2, ha="left")
-    return _save(fig, out, "investment_map")
+    return _save(fig, out, name)
 
 
 # ================================================================================================================
@@ -266,8 +274,16 @@ TRACK_C, FREE_C = "#d3d2cc", "#7f8b99"                  # empty part of a link; 
 CONG_RAMP = ["#f6c49a", "#f08a3c", "#d9481f", "#9c1c14"]   # share of hours at the limit: light -> dark
 
 
-def line_stats(R):
-    """Per line: limits, average loading and share of hours at >= 95 % of the limit, per scenario and in expectation."""
+def event_window(R):
+    """(start, end) covering the cold-event windows of all scenarios, or None. The same hours are used for every scenario."""
+    if not R["events"]:
+        return None
+    return min(w[0] for w in R["events"].values()), max(w[1] for w in R["events"].values())
+
+
+def line_stats(R, window=None):
+    """Per line: limits, average loading and share of hours at >= 95 % of the limit, per scenario and in expectation.
+    window = (start, end) restricts the hours (e.g. event_window(R)); None = the whole horizon."""
     cfg = R["cfg"]; run_dir = R["run_dir"]
     data_dir = cfg.get("data_dir", "data_v4"); data_dir = data_dir if os.path.isabs(data_dir) else os.path.join(ROOT, data_dir)
     net = pd.read_excel(os.path.join(data_dir, "NetData_v4.xlsx"), sheet_name="Lines").set_index("line_id")
@@ -278,6 +294,8 @@ def line_stats(R):
         fl = _read(run_dir, f"line_flow{suffix[s]}.csv.gz")
         if fl is None:
             raise FileNotFoundError(f"{run_dir}: line_flow{suffix[s]}.csv.gz not found")
+        if window is not None:
+            fl = fl[(fl.iloc[:, 0] >= window[0]) & (fl.iloc[:, 0] <= window[1])]
         ts = pd.DatetimeIndex(fl.iloc[:, 0]); w = np.isin(ts.month, winter)
         for lid in fl.columns[1:]:
             f = fl[lid].values; n = net.loc[lid]
@@ -306,11 +324,14 @@ def _cong_color(share):
     return LinearSegmentedColormap.from_list("cong", CONG_RAMP)(min(share, 1.0))
 
 
-def plot_congestion_map(R, out, scenario="expected"):
+def plot_congestion_map(R, out, scenario="expected", label=None, name=None, period="year"):
     """Links as pipes: width ~ limit, filled share = average loading (from the exporting end), colour = hours at the limit."""
-    st = line_stats(R)
+    win = event_window(R) if period == "event" else None
+    if period == "event" and win is None:
+        return None                                        # no cold event in this run
+    st = line_stats(R, win)
     os.makedirs(out, exist_ok=True)
-    st.round(4).to_csv(os.path.join(out, "line_congestion.csv"), index=False)
+    st.round(4).to_csv(os.path.join(out, "line_congestion.csv" if period == "year" else "line_congestion_event.csv"), index=False)
     t = st[st.scenario == scenario].reset_index(drop=True)
     if not len(t):
         raise ValueError(f"scenario {scenario} not in the run; choose 'expected' or one of {[s for s, _ in R['scenarios']]}")
@@ -387,15 +408,21 @@ def plot_congestion_map(R, out, scenario="expected"):
     ab.set_xlabel("% of hours at ≥ 95% of the limit", fontsize=8.5, color=INK2)
     ab.set_title("Hours at the limit", loc="left", fontsize=10, color=INK, pad=8)
     ab.text(132, len(t) - 0.35, "average\nloading", fontsize=7.6, color=MUTED, ha="right", va="bottom", linespacing=1.1, clip_on=False)
-    which = "expected over the scenarios" if scenario == "expected" else f"scenario {scenario}"
-    fig.suptitle(f"Transmission between the zones: how full, and how often at the limit   {which}", x=0.012, y=0.965, ha="left", fontsize=13, color=INK, fontweight="bold")
+    idx = R["mix"][R["scenarios"][0][0]].index
+    if win is None:
+        span = f"whole year, {len(idx):,} hours" if len(idx) >= 8700 else f"all {len(idx):,} hours"
+    else:
+        span = f"cold-event period {win[0]:%b %d} to {win[1]:%b %d}, {int(((idx >= win[0]) & (idx <= win[1])).sum()):,} hours"
+    which = (f"mean of the scenarios (probability-weighted), {span}" if scenario == "expected" else f"scenario {scenario}, {span}")
+    fig.suptitle((f"{label}   |   transmission: {which}" if label else f"Transmission between the zones   {which}"), x=0.012, y=0.965, ha="left", fontsize=13, color=INK, fontweight="bold")
     inv = R["inv"]; p = float(inv.power_mw.sum())
     fig.text(0.012, 0.915, "Width of a link = its limit. Filled part and number = average loading, filled from the exporting zone. Colour = share of hours at the limit."
              + (f"   New storage {p:,.0f} MW." if p > 0 else "   No new storage."), fontsize=9, color=INK2, ha="left")
     h = [Patch(fc=TRACK_C, ec="none", label="Unused part of the limit"), Patch(fc=FREE_C, ec="none", label="Used, never at the limit")] \
         + [Patch(fc=_cong_color(v), ec="none", label=f"At the limit {int(v * 100)}% of hours") for v in (0.1, 0.4, 0.7, 1.0)]
     fig.legend(handles=h, loc="lower left", bbox_to_anchor=(0.012, 0.01), ncol=6, frameon=False, fontsize=8.2, columnspacing=1.3, handlelength=1.6)
-    return _save(fig, out, "congestion_map" if scenario == "expected" else f"congestion_map_{scenario}")
+    base_name = "congestion_map" if period == "year" else "congestion_map_event"
+    return _save(fig, out, name or (base_name if scenario == "expected" else f"{base_name}_{scenario}"))
 
 
 # ================================================================================================================
@@ -839,7 +866,70 @@ def plot_cases(cases_dir, out=None, each=True):
                     files += plot_all(run)
                 except Exception as err:                    # one unreadable case must not stop the others
                     print(f"  figures of {os.path.basename(run)} skipped: {err}")
+    files += collect_case_figures(t, out)
     return [f for f in files if f]
+
+
+def collect_case_figures(t, out):
+    """Everything of a case set in its own folder, without solving again:
+      investment_map_<nn>_<case>, congestion_map_<nn>_<case> (+ _<S> for the hardest scenario): one file per case, case name in the title
+      investment_map_all, congestion_map_all: the maps of all cases on one sheet
+      by_case/<nn>_<case>/: all figures and decision_variables.xlsx of the case, copied from its run folder"""
+    import re
+    import shutil
+    import matplotlib.image as mpimg
+    made, sheets = [], {"investment_map": [], "congestion_map": [], "congestion_map_event": []}
+    for k, (case, run) in enumerate(zip(t.case, t.run_dir), 1):
+        run = str(run); slug = f"{k:02d}_" + re.sub(r"[^A-Za-z0-9]+", "_", str(case)).strip("_")
+        if not os.path.exists(os.path.join(run, "siting.csv")):
+            continue
+        src = os.path.join(run, "figures")
+        if os.path.isdir(src):
+            dst = os.path.join(out, "by_case", slug); os.makedirs(dst, exist_ok=True)
+            for f in sorted(os.listdir(src)):
+                shutil.copy2(os.path.join(src, f), os.path.join(dst, f))
+            if os.path.exists(os.path.join(run, "decision_variables.xlsx")):
+                shutil.copy2(os.path.join(run, "decision_variables.xlsx"), os.path.join(dst, "decision_variables.xlsx"))
+        try:
+            R = load_run(run)
+            p = plot_investment_map(R, out, label=str(case), name=f"investment_map_{slug}")
+            made.append(p); sheets["investment_map"].append(p)
+            p = plot_congestion_map(R, out, label=str(case), name=f"congestion_map_{slug}")
+            made.append(p); sheets["congestion_map"].append(p)
+            p = plot_congestion_map(R, out, label=str(case), name=f"congestion_map_event_{slug}", period="event")
+            if p:
+                made.append(p); sheets["congestion_map_event"].append(p)
+            if len(R["scenarios"]) > 1:
+                worst = max(R["scenarios"], key=lambda sp: (float(R["mix"][sp[0]].unserved.sum()), float(R["mix"][sp[0]].demand.sum())))[0]
+                made.append(plot_congestion_map(R, out, worst, label=str(case), name=f"congestion_map_{slug}_{worst}"))
+                made.append(plot_congestion_map(R, out, worst, label=str(case), name=f"congestion_map_event_{slug}_{worst}", period="event"))
+        except Exception as err:
+            print(f"  maps of {case} skipped: {err!r}")
+    for lc in ("line_congestion.csv", "line_congestion_event.csv"):     # written by the last case only: not a table of the set
+        if os.path.exists(os.path.join(out, lc)):
+            os.remove(os.path.join(out, lc))
+    for name, items in sheets.items():
+        if not items:
+            continue
+        ncol = min(2 if name.startswith("congestion") else 3, len(items)); nrow = int(np.ceil(len(items) / ncol))
+        h, w = mpimg.imread(items[0]).shape[:2]
+        cw = 7.2 if name == "investment_map" else 10.5
+        fig, axes = plt.subplots(nrow, ncol, figsize=(cw * ncol, cw * h / w * nrow), facecolor=SURFACE, squeeze=False)
+        fig.subplots_adjust(left=0.0, right=1.0, top=1.0, bottom=0.0, wspace=0.0, hspace=0.0)
+        for a, p in zip(axes.flat, items):
+            a.imshow(mpimg.imread(p))
+        for a in axes.flat:
+            a.axis("off")
+        made.append(_save_dpi(fig, out, name + "_all", 130))
+    return made
+
+
+def _save_dpi(fig, out, name, dpi):
+    os.makedirs(out, exist_ok=True)
+    p = os.path.join(out, name + ".png")
+    fig.savefig(p, dpi=dpi, facecolor=SURFACE); fig.savefig(os.path.join(out, name + ".pdf"), dpi=200, facecolor=SURFACE)
+    plt.close(fig)
+    return p
 
 
 # ================================================================================================================
@@ -861,9 +951,11 @@ def plot_all(run_dir, out=None, year_scenario=None, winter=None):
              plot_demand_unserved(R, out), plot_kpi(R, out)]
     try:                                                   # needs line_flow_<S>.csv.gz of the run folder
         files.append(plot_congestion_map(R, out))
+        files.append(plot_congestion_map(R, out, period="event"))
         worst = max(R["scenarios"], key=lambda sp: (float(R["mix"][sp[0]].unserved.sum()), float(R["mix"][sp[0]].demand.sum())))[0]
         if len(R["scenarios"]) > 1:
             files.append(plot_congestion_map(R, out, worst))
+            files.append(plot_congestion_map(R, out, worst, period="event"))
     except Exception as exc:
         print(f"[congestion_map] skipped: {exc!r}")
     os.makedirs(out, exist_ok=True)
