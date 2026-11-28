@@ -24,6 +24,8 @@ Figures of one run (png and pdf)
                       reserve held in every zone by source, whole year and cold-event period. Table: reserve_by_zone.csv.
   reserve_map, reserve_map_event   zone map with the average reserve held in every zone by source; next to it the five
                       reserve regions: held inside the region (and shortage) against the requirement. Whole year / cold event.
+                      Case sets: reserve_map_<nn>_<case>, reserve_map_all, reserve_map_event_all.
+  reserve_requirement_map   input data: the zone map with the five reserve regions outlined and their requirement.
   operation_year      top: generation mix of one scenario over the year (daily mean, GW), cold-event windows marked.
                       Below: battery charging and discharging in every hour, one row per scenario.
   operation_winter    hourly generation mix in the winter weeks, one row per scenario, the cold-event window shaded.
@@ -966,7 +968,8 @@ def collect_case_figures(t, out):
     import re
     import shutil
     import matplotlib.image as mpimg
-    made, sheets = [], {"investment_map": [], "investment_vs_planned": [], "investment_map_vs_planned": [], "congestion_map": [], "congestion_map_event": []}
+    made, sheets = [], {"investment_map": [], "investment_vs_planned": [], "investment_map_vs_planned": [], "congestion_map": [], "congestion_map_event": [],
+                        "reserve_map": [], "reserve_map_event": []}
     # one scale for all cases of the set, so bar heights compare between the maps
     top_map = None; tops = None; top_both = None
     invs = {}
@@ -1007,13 +1010,20 @@ def collect_case_figures(t, out):
             p = plot_congestion_map(R, out, label=str(case), name=f"congestion_map_event_{slug}", period="event")
             if p:
                 made.append(p); sheets["congestion_map_event"].append(p)
+            for per in ("year", "event"):
+                key = "reserve_map" + ("_event" if per == "event" else "")
+                p = plot_reserve_map(R, out, label=str(case), name=f"{key}_{slug}", period=per)
+                if p:
+                    made.append(p); sheets[key].append(p)
+            if sheets["reserve_map"] and not os.path.exists(os.path.join(out, "reserve_requirement_map.png")):
+                made.append(plot_reserve_requirement_map(out, R["cfg"]))
             if len(R["scenarios"]) > 1:
                 worst = max(R["scenarios"], key=lambda sp: (float(R["mix"][sp[0]].unserved.sum()), float(R["mix"][sp[0]].demand.sum())))[0]
                 made.append(plot_congestion_map(R, out, worst, label=str(case), name=f"congestion_map_{slug}_{worst}"))
                 made.append(plot_congestion_map(R, out, worst, label=str(case), name=f"congestion_map_event_{slug}_{worst}", period="event"))
         except Exception as err:
             print(f"  maps of {case} skipped: {err!r}")
-    for lc in ("line_congestion.csv", "line_congestion_event.csv"):     # written by the last case only: not a table of the set
+    for lc in ("line_congestion.csv", "line_congestion_event.csv", "reserve_map.csv", "reserve_map_event.csv", "reserve_regions.csv", "reserve_regions_event.csv"):     # written by the last case only: not a table of the set
         if os.path.exists(os.path.join(out, lc)):
             os.remove(os.path.join(out, lc))
     for name, items in sheets.items():
@@ -1022,7 +1032,7 @@ def collect_case_figures(t, out):
         ncol = min(3 if name == "investment_map" else 2, len(items)); nrow = int(np.ceil(len(items) / ncol))
         h, w = mpimg.imread(items[0]).shape[:2]
         cw = 7.2 if name == "investment_map" else 10.5
-        if name in ("investment_vs_planned", "investment_map_vs_planned"):
+        if name in ("investment_vs_planned", "investment_map_vs_planned", "reserve_map", "reserve_map_event"):
             ncol = 1; nrow = len(items); cw = 13.0
         fig, axes = plt.subplots(nrow, ncol, figsize=(cw * ncol, cw * h / w * nrow), facecolor=SURFACE, squeeze=False)
         fig.subplots_adjust(left=0.0, right=1.0, top=1.0, bottom=0.0, wspace=0.0, hspace=0.0)
@@ -1213,6 +1223,86 @@ def plot_reserve_map(R, out, label=None, name=None, period="year"):
     return _save(fig, out, name or ("reserve_map" + ("_event" if period == "event" else "")))
 
 
+AREA_C = {"NYCA": "#6b6a65", "EAST": "#257de0", "SENY": "#00b894", "NYC": "#f47230", "LI": "#6a4ce2"}       # reserve regions (fixed)
+AREA_LW = {"NYCA": 10.0, "EAST": 7.0, "SENY": 4.2, "NYC": 2.0, "LI": 2.0}                                 # nested outlines: wider = larger region
+AREA_AT = {"NYCA": ((-79.6, 44.55), (-78.6, 43.33)), "EAST": ((-72.0, 43.75), (-73.27, 43.4)), "SENY": ((-72.0, 42.45), (-73.5, 41.75)),
+           "NYC": ((-75.35, 40.25), (-74.05, 40.6)), "LI": ((-72.0, 40.2), (-72.6, 40.75))}                # label position, point on the outline
+
+
+def _region_outline(zones):
+    """Segments of the outer boundary of a group of zones (lon * KX, lat). The zone outlines do not share vertices, so a
+    segment counts as inner when its midpoint lies on or next to another zone of the group."""
+    from matplotlib.path import Path
+    with open(ps.ZONES_GEOJSON) as fh:
+        gj = json.load(fh)
+    rings = {}
+    for f in gj["features"]:
+        g = f["geometry"]
+        polys = [g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"]
+        rings[f["properties"]["zone"]] = [np.array(p[0], float) for p in polys]
+    eps, segs = 0.03, []
+    for z in zones:
+        others = [Path(r) for o in zones if o != z for r in rings[o]]
+        for r in rings[z]:
+            a, b = r[:-1], r[1:]
+            mid = (a + b) / 2
+            inner = np.zeros(len(mid), bool)
+            for q in others:
+                inner |= q.contains_points(mid, radius=eps) | q.contains_points(mid, radius=-eps)
+            for k in np.flatnonzero(~inner):
+                segs.append([(a[k, 0] * ps.KX, a[k, 1]), (b[k, 0] * ps.KX, b[k, 1])])
+    return segs
+
+
+def plot_reserve_requirement_map(out, cfg=None, name="reserve_requirement_map"):
+    """Input data, not a result: the zone map with the five reserve regions outlined (a region of several zones has one
+    outline around all of them) and the 30-minute reserve requirement of each region."""
+    from matplotlib.collections import LineCollection
+    cfg = cfg or {}
+    data_dir = cfg.get("data_dir", "data_v4")
+    data_dir = data_dir if os.path.isabs(data_dir) else os.path.join(ROOT, data_dir)
+    path = os.path.join(data_dir, cfg.get("reserve_data", "Reserve_v4.xlsx"))
+    if not os.path.exists(path) or not os.path.exists(ps.ZONES_GEOJSON):
+        return None
+    D = pd.read_excel(path, sheet_name=["Areas", "Hourly_30min"])
+    ar = D["Areas"].set_index("area"); hr = D["Hourly_30min"].set_index("hour_beginning")
+    fig = plt.figure(figsize=(15.5, 8.6), facecolor=SURFACE)
+    ax = fig.add_axes([0.0, 0.06, 0.70, 0.82])
+    for a_ in ar.index:                                    # largest region first: the narrower outlines lie on top
+        zs = [z for z in ZONES if ar.loc[a_, z] == 1]
+        ax.add_collection(LineCollection(_region_outline(zs), colors=AREA_C.get(a_, INK2), linewidths=AREA_LW.get(a_, 2.0), capstyle="round", zorder=0.5 + 0.01 * list(ar.index).index(a_)))
+    ps._geo_zones(ax)
+    for a_ in ar.index:                                    # the outline again as a thin line above the zone fill, so that inner borders show
+        zs = [z for z in ZONES if ar.loc[a_, z] == 1]
+        ax.add_collection(LineCollection(_region_outline(zs), colors=AREA_C.get(a_, INK2), linewidths=min(AREA_LW.get(a_, 2.0), 2.4), capstyle="round", zorder=2 + 0.01 * list(ar.index).index(a_)))
+    for z in ZONES:
+        lon, lat = ps.GEO_ANCHOR[z]
+        ax.add_patch(Circle((lon * ps.KX, lat), 0.11, fc=MARKER_C, ec="white", lw=0.9, zorder=8))
+        ax.text(lon * ps.KX, lat - 0.005, z, fontsize=8.5, color="white", fontweight="bold", ha="center", va="center", zorder=9)
+    rng = lambda a_: (f"{hr[a_].min():,.0f}" if hr[a_].min() == hr[a_].max() else f"{hr[a_].min():,.0f} to {hr[a_].max():,.0f}") + " MW"      # noqa: E731
+    for a_ in ar.index:
+        (lx, ly), (px, py) = AREA_AT.get(a_, ((-79.5, 45.5), (-78.0, 43.0)))
+        c = AREA_C.get(a_, INK2)
+        ax.annotate(f"{a_}   zone{'s' if len(str(ar.zones[a_])) > 1 else ''} {ar.zones[a_]}\n{rng(a_)}", xy=(px * ps.KX, py), xytext=(lx * ps.KX, ly), fontsize=10.5, color=INK, fontweight="bold",
+                    ha="center", va="center", linespacing=1.35, zorder=10, bbox=dict(boxstyle="round,pad=0.35", fc=SURFACE, ec=c, lw=2.0),
+                    arrowprops=dict(arrowstyle="-", color=c, lw=1.4, shrinkA=0, shrinkB=0))
+    ax.set_xlim(-80.6 * ps.KX, -70.9 * ps.KX); ax.set_ylim(39.75, 45.35); ax.set_aspect("equal"); ax.axis("off")
+
+    b = fig.add_axes([0.725, 0.2, 0.255, 0.52])
+    for a_ in ar.index:
+        b.step(list(hr.index) + [24], list(hr[a_].values) + [hr[a_].values[-1]], where="post", color=AREA_C.get(a_, INK2), lw=2.0, zorder=3)
+        below = a_ == "EAST"
+        b.text(12, float(hr[a_].loc[12]) + (-35 if below else 35), a_, fontsize=8.5, color=AREA_C.get(a_, INK2), ha="center", va="top" if below else "bottom", fontweight="bold")
+    _axes_style(b, "MW"); b.set_xlim(0, 24); b.set_ylim(0, float(hr[list(ar.index)].values.max()) * 1.1)
+    b.set_xticks(range(0, 25, 6)); b.set_xlabel("hour of the day", fontsize=8.5, color=INK2)
+    b.set_title("Requirement by hour of the day", loc="left", fontsize=10.5, color=INK, fontweight="bold", pad=10)
+    fig.suptitle("30-minute reserve requirement by reserve region (input of the model)", x=0.012, y=0.965, ha="left", fontsize=13.5, color=INK, fontweight="bold")
+    fig.text(0.012, 0.918, "A region of several zones has one outline around all of them. The regions are nested: reserve held in a zone counts for every region the zone belongs to.",
+             fontsize=9.5, color=INK2, ha="left")
+    fig.text(0.012, 0.02, "Requirements: NYISO total 30-minute reserve (data_v4/Reserve_v4.xlsx, sheets Areas and Hourly_30min). Zone outlines are approximate (county based).", fontsize=7.6, color=MUTED, ha="left")
+    return _save(fig, out, name)
+
+
 def _save_dpi(fig, out, name, dpi):
     os.makedirs(out, exist_ok=True)
     p = os.path.join(out, name + ".png")
@@ -1251,6 +1341,8 @@ def plot_all(run_dir, out=None, year_scenario=None, winter=None):
         files.append(plot_reserve(R, out, winter=winter))
         files.append(plot_reserve_map(R, out))
         files.append(plot_reserve_map(R, out, period="event"))
+        if os.path.exists(os.path.join(R["run_dir"], "reserve_by_area.csv")):
+            files.append(plot_reserve_requirement_map(out, R["cfg"]))
     except Exception as exc:
         print(f"[reserve_sources] skipped: {exc!r}")
     os.makedirs(out, exist_ok=True)
