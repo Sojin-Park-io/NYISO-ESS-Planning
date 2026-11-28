@@ -57,3 +57,7 @@ python scripts/build_outage_v4.py        # data_v4/Outage_v4.xlsx (weather files
 - Files over ~50 MB (e.g. multi-year hourly data) go in `data_raw/` or Git LFS, not plain git.
 
 Requirements: Python 3.10+, `pandas`, `numpy`, `openpyxl`; the models also need `scipy`, `gurobipy` and `matplotlib` (`pip install -r requirements.txt`).
+
+## Sharing results
+
+`results/` is not in git. `python scripts/pack_results.py results/CASES_...` copies the small files of a case set (tables, hourly NYCA and zone results, line flows; about 7 MB per full-year case) into `results_share/`, which can be committed. The figures can be drawn again from the copy with `python -m model.plot_results results_share/CASES_...`.
