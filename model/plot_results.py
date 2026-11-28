@@ -1093,7 +1093,7 @@ def plot_reserve(R, out, scenario=None, label=None, name="reserve_sources", wint
     a.step(hz.index, hz["NYCA_requirement"].values / 1e3, where="post", color=INK, lw=1.2, zorder=3)
     if s_top in R["events"]:
         _mark_event(a, R["events"][s_top], "cold event")
-    _axes_style(a, "GW"); a.set_xlim(w0, w1); a.set_ylim(0, None)
+    _axes_style(a, "GW"); a.set_xlim(w0, w1); a.set_ylim(0, float(hz["NYCA_requirement"].max()) / 1e3 * 1.12)
     a.xaxis.set_major_locator(mdates.DayLocator(interval=max(1, int((w1 - w0).days / 14)))); a.xaxis.set_major_formatter(mdates.DateFormatter("%b %d"))
     regional = {c[:-6]: float(hourly[s_top][c].sum()) for c in hourly[s_top].columns if c.endswith("_short")}
     a.set_title(f"Reserve held in NYCA, hour by hour, scenario {s_top} (p = {prob[s_top]:.2f}).   Shortage in this scenario, MWh in the horizon: "
@@ -1118,8 +1118,8 @@ def plot_reserve(R, out, scenario=None, label=None, name="reserve_sources", wint
         _axes_style(b, "MW, average of the hours"); b.set_ylim(0, max(bottom.max(), 1e-9) * 1.12)
         b.set_xticks(np.arange(len(ZONES))); b.set_xticklabels(ZONES, fontsize=9.5, color=INK, fontweight="bold")
         share = mean.sum() / max(mean.values.sum(), 1e-9) * 100
-        b.set_title(f"By zone, {ttl}" + (f" ({win[0]:%b %d} to {win[1]:%b %d})" if win else "") + f": {mean.values.sum():,.0f} MW held on average.   "
-                    + ", ".join(f"{lab.split(' (')[0].lower()} {share[k]:.0f} %" for k, lab, _ in RES_SRC), loc="left", fontsize=9, color=INK, pad=8)
+        b.set_title(f"By zone, {ttl}" + (f" ({win[0]:%b %d} to {win[1]:%b %d})" if win else "") + f": {mean.values.sum():,.0f} MW held on average\n"
+                    + ", ".join(f"{lab.split(' (')[0].lower()} {share[k]:.0f} %" for k, lab, _ in RES_SRC), loc="left", fontsize=9, color=INK, pad=8, linespacing=1.4)
         for z in ZONES:
             rows.append(dict(period="year" if win is None else "event", zone=z, **{f"{k}_mw": round(float(mean.loc[z, k]), 1) for k, _, _ in RES_SRC}))
     fig.suptitle((f"{label}   |   who" if label else "Who") + " holds the 30-minute reserve: by source, hour and zone", x=0.012, y=0.965, ha="left", fontsize=13, color=INK, fontweight="bold")
