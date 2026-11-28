@@ -48,7 +48,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.dates as mdates  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
-from matplotlib.patches import Patch, Rectangle  # noqa: E402
+from matplotlib.patches import Circle, Patch, Rectangle  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
 
 from model.basic import plot_siting as ps  # noqa: E402
@@ -71,7 +71,8 @@ POWER_C, ENERGY_C, EXIST_C = "#257de0", "#f47230", "#b5b4ae"      # power bar, e
 DUR_REF = 4.0                                  # the energy bar is drawn as MWh / DUR_REF: equal bar heights = a 4-hour battery
 SCEN_C = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"]     # scenarios as lines (fixed order)
 UNSERVED_C, FLEX_C = "#ec4647", "#f4a3a3"
-BAR_AT = {"J": (-75.55, 40.05)}                # bar position where the label position of plot_siting leaves too little room above
+MARKER_C = "#333F48"                           # zone markers, same as on the slides (slides/scripts/make_maps.py)
+BAR_AT = {"J": (-75.55, 40.22), "B": (-77.3, 44.2)}                # bar position where the label position of plot_siting leaves too little room above
 
 
 # ================================================================================================================
@@ -225,8 +226,9 @@ def plot_investment_map(R, out):
                     bbox=dict(boxstyle="round,pad=0.12", fc=SURFACE, ec="none", alpha=0.85))
         else:
             ax.text(x, y + max(tops) + 0.04, "–", fontsize=8, color=MUTED, ha="center", va="bottom", zorder=7)
-        ax.text(x, y - 0.07, f"$\\bf{{{z}}}$ {ps.ZONE_NAME[z]}", fontsize=6.8, color=INK2, ha="center", va="top", zorder=7,
-                bbox=dict(boxstyle="round,pad=0.1", fc=SURFACE, ec="none", alpha=0.8))
+        # zone marker as on the project slides: dark circle with the zone letter
+        ax.add_patch(Circle((x, y - 0.19), 0.135, fc=MARKER_C, ec="white", lw=1.0, zorder=8))
+        ax.text(x, y - 0.195, z, fontsize=10, color="white", fontweight="bold", ha="center", va="center", zorder=9)
     ax.set_xlim(-80.0 * ps.KX, -71.2 * ps.KX); ax.set_ylim(39.75, 46.05)
     ax.set_aspect("equal"); ax.axis("off")
     # scale: two reference bars of equal height
@@ -243,8 +245,10 @@ def plot_investment_map(R, out):
              fontsize=9.5, color=INK2, ha="left")
     fig.legend(handles=[Patch(fc=POWER_C, ec=SURFACE, label="Power, MW (left bar)"), Patch(fc=ENERGY_C, ec=SURFACE, label="Energy, MWh (right bar)"),
                         Patch(fc=EXIST_C, ec=SURFACE, label="Existing batteries (incl. committed)")],
-               loc="lower left", bbox_to_anchor=(0.015, 0.012), ncol=3, frameon=False, fontsize=8.5)
+               loc="lower left", bbox_to_anchor=(0.015, 0.0), ncol=3, frameon=False, fontsize=8.5)
     fig.text(0.99, 0.02, "Zone outlines are approximate (county based).", fontsize=7, color=MUTED, ha="right")
+    names = "   ".join(f"{z} {ps.ZONE_NAME[z]}" for z in ZONES)
+    fig.text(0.015, 0.045, names, fontsize=7.4, color=INK2, ha="left")
     return _save(fig, out, "investment_map")
 
 
