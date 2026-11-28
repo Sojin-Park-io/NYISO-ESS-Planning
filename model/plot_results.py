@@ -85,7 +85,7 @@ DUR_REF = 4.0                                  # the energy bar is drawn as MWh 
 SCEN_C = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"]     # scenarios as lines (fixed order)
 UNSERVED_C, FLEX_C = "#ec4647", "#f4a3a3"
 MARKER_C = "#333F48"                           # zone markers, same as on the slides (slides/scripts/make_maps.py)
-BAR_AT = {"J": (-75.55, 40.22), "B": (-77.3, 44.2)}                # bar position where the label position of plot_siting leaves too little room above
+BAR_AT = {"J": (-75.55, 40.22), "B": (-77.3, 44.2), "K": (-71.95, 40.38)}                # bar position where the label position of plot_siting leaves too little room above
 
 
 # ================================================================================================================
@@ -277,6 +277,7 @@ def plot_investment_map(R, out, label=None, name="investment_map", top=None):
 # 1a. new storage of the model next to the storage projects developers have proposed
 # ================================================================================================================
 PLANNED_C = "#9a9993"                                      # reference series (not a model result): neutral grey
+PLANNED_P, PLANNED_E = "#6b6a65", "#b5b4ae"              # proposed projects on the map: power dark grey, energy light grey
 
 
 def planned_projects():
@@ -331,15 +332,16 @@ def plot_investment_map_vs_planned(R, out, label=None, name="investment_map_vs_p
     fig, axes = plt.subplots(1, 2, figsize=(21.5, 8.6), facecolor=SURFACE)
     fig.subplots_adjust(left=0.005, right=0.995, top=0.86, bottom=0.07, wspace=0.0)
     for a, (pw, en, head) in zip(axes, ((inv.power_mw, inv.energy_mwh, "New storage in the model"), (q.power_mw, q.energy_mwh, f"Proposed projects (interconnection queue, {int(q.projects.sum())} projects)"))):
-        _storage_map(a, pw, en, top, scale=a is axes[0])
+        _storage_map(a, pw, en, top, scale=a is axes[0], **({} if a is axes[0] else dict(pcol=PLANNED_P, ecol=PLANNED_E)))
         p, e = float(pw.sum()), float(en.sum())
         a.set_title(head + (f":  {p:,.0f} MW / {e:,.0f} MWh, average {e / p:.1f} h, in {int((pw > 0.5).sum())} zone(s)" if p > 0.5 else ":  none"),
                     loc="left", fontsize=11, color=INK, fontweight="bold", pad=4, x=0.03)
     fig.suptitle((f"{label}   |   new" if label else "New") + " storage of the model next to the projects developers have proposed", x=0.012, y=0.965, ha="left",
                  fontsize=13.5, color=INK, fontweight="bold")
-    fig.legend(handles=[Patch(fc=POWER_C, ec=SURFACE, label="Power, MW (left bar)"), Patch(fc=ENERGY_C, ec=SURFACE, label="Energy, MWh (right bar)")],
-               loc="lower left", bbox_to_anchor=(0.012, 0.0), ncol=2, frameon=False, fontsize=8.5)
-    fig.text(0.3, 0.018, "Both maps have the same scale. Proposed projects: NYISO interconnection queue, proposed in-service dates 2025 to 2029 (2026 Gold Book Table IV-1a); "
+    fig.legend(handles=[Patch(fc=POWER_C, ec=SURFACE, label="Model: power, MW (left bar)"), Patch(fc=ENERGY_C, ec=SURFACE, label="Model: energy, MWh (right bar)"),
+                        Patch(fc=PLANNED_P, ec=SURFACE, label="Proposed: power, MW (left bar)"), Patch(fc=PLANNED_E, ec=SURFACE, label="Proposed: energy, MWh (right bar)")],
+               loc="lower left", bbox_to_anchor=(0.012, 0.022), ncol=4, frameon=False, fontsize=8.5)
+    fig.text(0.012, 0.01, "Both maps have the same scale. Proposed projects: NYISO interconnection queue, proposed in-service dates 2025 to 2029 (2026 Gold Book Table IV-1a); "
              "not all will be built. The two STRP-selected projects (115 MW, zone J) are not included.", fontsize=7.6, color=MUTED, ha="left")
     return _save(fig, out, name)
 
