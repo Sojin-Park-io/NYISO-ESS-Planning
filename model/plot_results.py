@@ -20,6 +20,9 @@ Figures of one run (png and pdf)
                       Below: battery charging and discharging in every hour, one row per scenario.
   operation_winter    hourly generation mix in the winter weeks, one row per scenario, the cold-event window shaded.
   event_mix           energy by source inside the event window of each scenario minus the first scenario, same hours.
+  congestion_map      the zone map with the links as pipes: width = limit, filled part = average loading (from the
+                      exporting zone), colour = share of hours at >= 95 % of the limit; next to it every link as a bar.
+                      Drawn for the expectation and for the scenario with the most unserved energy (or demand). line_congestion.csv has the numbers.
   demand_unserved     demand of all scenarios (GW), unserved demand in every hour (MW; flexible large load that was
                       reduced as a second layer), and unserved energy by zone and scenario.
   kpi                 small multiples, one bar per scenario and one for the expectation: unserved energy and hours, oil,
@@ -250,6 +253,149 @@ def plot_investment_map(R, out):
     names = "   ".join(f"{z} {ps.ZONE_NAME[z]}" for z in ZONES)
     fig.text(0.015, 0.045, names, fontsize=7.4, color=INK2, ha="left")
     return _save(fig, out, "investment_map")
+
+
+# ================================================================================================================
+# 1b. transmission: how full every link is, and how often it is at its limit
+# ================================================================================================================
+# marker positions as on the project slides (slides/scripts/make_maps.py); H, I, J sit beside their zone with a leader line
+TX_NODE = {"A": (-78.75, 42.62), "B": (-77.84, 42.72), "C": (-76.45, 42.72), "D": (-74.0, 44.58), "E": (-75.15, 43.5), "F": (-73.85, 43.22),
+           "G": (-74.4, 41.62), "H": (-73.25, 41.4), "I": (-73.42, 41.08), "J": (-74.3, 40.45), "K": (-72.95, 40.84)}
+TX_ANCHOR = {"H": (-73.72, 41.26), "I": (-73.8, 40.99), "J": (-73.95, 40.68)}
+TRACK_C, FREE_C = "#d3d2cc", "#7f8b99"                  # empty part of a link; fill of a link that is never at its limit
+CONG_RAMP = ["#f6c49a", "#f08a3c", "#d9481f", "#9c1c14"]   # share of hours at the limit: light -> dark
+
+
+def line_stats(R):
+    """Per line: limits, average loading and share of hours at >= 95 % of the limit, per scenario and in expectation."""
+    cfg = R["cfg"]; run_dir = R["run_dir"]
+    data_dir = cfg.get("data_dir", "data_v4"); data_dir = data_dir if os.path.isabs(data_dir) else os.path.join(ROOT, data_dir)
+    net = pd.read_excel(os.path.join(data_dir, "NetData_v4.xlsx"), sheet_name="Lines").set_index("line_id")
+    winter = tuple(cfg.get("winter_capability_months") or (11, 12, 1, 2, 3, 4))
+    _, suffix = _scenarios(run_dir, R["meta"])
+    rows = []
+    for s, prob in R["scenarios"]:
+        fl = _read(run_dir, f"line_flow{suffix[s]}.csv.gz")
+        if fl is None:
+            raise FileNotFoundError(f"{run_dir}: line_flow{suffix[s]}.csv.gz not found")
+        ts = pd.DatetimeIndex(fl.iloc[:, 0]); w = np.isin(ts.month, winter)
+        for lid in fl.columns[1:]:
+            f = fl[lid].values; n = net.loc[lid]
+            fwd = np.where(w, n.limit_fwd_winter_mw, n.limit_fwd_mw); rev = np.where(w, n.limit_rev_winter_mw, n.limit_rev_mw)
+            u = np.where(f >= 0, f / fwd, -f / rev)
+            rows.append(dict(scenario=s, probability=prob, line_id=lid, name=n["name"], from_zone=n.from_zone, to_zone=n.to_zone,
+                             limit_fwd_mw=float(fwd.max()), limit_rev_mw=float(rev.max()),
+                             mean_flow_mw=float(f.mean()), mean_loading=float(u.mean()), max_loading=float(u.max()),
+                             share_at_limit=float((u >= 0.95).mean()), share_at_limit_fwd=float(((u >= 0.95) & (f >= 0)).mean()),
+                             share_at_limit_rev=float(((u >= 0.95) & (f < 0)).mean())))
+    d = pd.DataFrame(rows)
+    num = ["mean_flow_mw", "mean_loading", "share_at_limit", "share_at_limit_fwd", "share_at_limit_rev"]
+    e = d.groupby("line_id", sort=False).apply(lambda g: pd.Series({c: float((g.probability * g[c]).sum() / g.probability.sum()) for c in num}
+                                                                    | {"max_loading": float(g.max_loading.max())})).reset_index()
+    first = d.drop_duplicates("line_id").set_index("line_id")
+    for c in ("name", "from_zone", "to_zone", "limit_fwd_mw", "limit_rev_mw"):
+        e[c] = e.line_id.map(first[c])
+    e.insert(0, "scenario", "expected"); e["probability"] = 1.0
+    return pd.concat([d, e], ignore_index=True)
+
+
+def _cong_color(share):
+    if share < 0.005:
+        return FREE_C
+    from matplotlib.colors import LinearSegmentedColormap
+    return LinearSegmentedColormap.from_list("cong", CONG_RAMP)(min(share, 1.0))
+
+
+def plot_congestion_map(R, out, scenario="expected"):
+    """Links as pipes: width ~ limit, filled share = average loading (from the exporting end), colour = hours at the limit."""
+    st = line_stats(R)
+    os.makedirs(out, exist_ok=True)
+    st.round(4).to_csv(os.path.join(out, "line_congestion.csv"), index=False)
+    t = st[st.scenario == scenario].reset_index(drop=True)
+    if not len(t):
+        raise ValueError(f"scenario {scenario} not in the run; choose 'expected' or one of {[s for s, _ in R['scenarios']]}")
+    P = {z: (lon * ps.KX, lat) for z, (lon, lat) in TX_NODE.items()}
+    fig = plt.figure(figsize=(15.5, 7.6), facecolor=SURFACE)
+    ax = fig.add_axes([0.005, 0.07, 0.6, 0.8]); ab = fig.add_axes([0.71, 0.12, 0.2, 0.7])
+    lim_max = float(max(t.limit_fwd_mw.max(), t.limit_rev_mw.max()))
+    pair_count = {}
+    for _, l in t.iterrows():
+        key = tuple(sorted((l.from_zone, l.to_zone))); pair_count[key] = pair_count.get(key, 0) + 1
+
+    def draw(a_, r, k_lw, min_len, fs, side=0.085, skip=()):
+        """The links and the zone markers on axes a_. r = marker radius, min_len = shortest link that gets its number."""
+        ps._geo_zones(a_)
+        for z, (lon, lat) in TX_ANCHOR.items():                  # leader from the offset marker to the small zone
+            a_.plot([lon * ps.KX, P[z][0]], [lat, P[z][1]], color=MUTED, lw=0.7, zorder=4)
+            a_.scatter([lon * ps.KX], [lat], s=7, color=MUTED, zorder=4)
+        seen = {}
+        for _, l in t.iterrows():
+            e0, e1 = (l.from_zone, l.to_zone) if l.mean_flow_mw >= 0 else (l.to_zone, l.from_zone)     # e0 exports to e1 on average
+            (x0, y0), (x1, y1) = P[e0], P[e1]
+            d = np.hypot(x1 - x0, y1 - y0); ux, uy = (x1 - x0) / d, (y1 - y0) / d
+            x0, y0, x1, y1 = x0 + ux * r, y0 + uy * r, x1 - ux * r, y1 - uy * r                    # start and end at the marker's edge
+            key = tuple(sorted((l.from_zone, l.to_zone))); off = 0
+            if pair_count[key] > 1:                              # two links between the same zones: side by side
+                k = seen.get(key, 0); seen[key] = k + 1
+                (xa, ya), (xb, yb) = P[key[0]], P[key[1]]
+                n = np.hypot(xb - xa, yb - ya); off = 1 if k == 0 else -1
+                ox, oy = -(yb - ya) / n * side * off, (xb - xa) / n * side * off
+                x0, y0, x1, y1 = x0 + ox, y0 + oy, x1 + ox, y1 + oy
+            lw = k_lw * (3.0 + 10.0 * max(l.limit_fwd_mw, l.limit_rev_mw) / lim_max)
+            fill = float(np.clip(l.mean_loading, 0.0, 1.0))
+            a_.plot([x0, x1], [y0, y1], color=TRACK_C, lw=lw, solid_capstyle="butt", zorder=5)
+            a_.plot([x0, x0 + fill * (x1 - x0)], [y0, y0 + fill * (y1 - y0)], color=_cong_color(l.share_at_limit), lw=lw, solid_capstyle="butt", zorder=6)
+            if d >= min_len and not (l.from_zone in skip and l.to_zone in skip):
+                nx, ny = -uy, ux
+                if off:                                          # number on the outer side of its own link
+                    (xa, ya), (xb, yb) = P[key[0]], P[key[1]]; n = np.hypot(xb - xa, yb - ya)
+                    nx, ny = -(yb - ya) / n * off, (xb - xa) / n * off
+                elif ny < 0 or (abs(ny) < 0.3 and nx < 0):
+                    nx, ny = -nx, -ny
+                gap = (lw / 2) / 72 * 0.125 + 0.07 * (r / 0.135)
+                a_.text((x0 + x1) / 2 + nx * gap * 1.6, (y0 + y1) / 2 + ny * gap * 1.6, f"{100 * l.mean_loading:.0f}%", fontsize=fs, color=INK,
+                        fontweight="bold", ha="center", va="center", zorder=9, clip_on=True, bbox=dict(boxstyle="round,pad=0.12", fc=SURFACE, ec="none", alpha=0.88))
+        for z, (x, y) in P.items():
+            a_.add_patch(Circle((x, y), r, fc=MARKER_C, ec="white", lw=1.0, zorder=8))
+            a_.text(x, y - 0.04 * r, z, fontsize=10, color="white", fontweight="bold", ha="center", va="center", zorder=9, clip_on=True)
+        a_.set_aspect("equal")
+
+    draw(ax, 0.135, 1.0, 0.6, 8.5, skip=tuple("GHIJK"))       # the downstate numbers are in the enlarged view
+    ax.set_xlim(-80.0 * ps.KX, -71.6 * ps.KX); ax.set_ylim(40.05, 45.2); ax.axis("off")
+    # enlarged view of the downstate zones, in the empty corner of the map
+    zx = (-74.75 * ps.KX, -72.55 * ps.KX); zy = (40.2, 41.95)
+    az = fig.add_axes([0.012, 0.085, 0.205, 0.305])
+    draw(az, 0.075, 1.25, 0.0, 8.0, side=0.05)
+    az.set_xlim(*zx); az.set_ylim(*zy); az.set_xticks([]); az.set_yticks([]); az.set_facecolor(SURFACE)
+    for sp in az.spines.values():
+        sp.set_color(MUTED); sp.set_linewidth(0.9)
+    az.set_title("Downstate, enlarged", loc="left", fontsize=8.5, color=INK2, pad=4)
+    ax.add_patch(Rectangle((zx[0], zy[0]), zx[1] - zx[0], zy[1] - zy[0], fc="none", ec=MUTED, lw=0.9, ls=(0, (3, 2)), zorder=7))
+    # chart: every link, share of hours at the limit
+    y = np.arange(len(t))[::-1]
+    ab.barh(y, 100 * t.share_at_limit, height=0.62, color=[_cong_color(v) for v in t.share_at_limit], edgecolor=SURFACE, linewidth=0.6, zorder=2)
+    for yy, (_, l) in zip(y, t.iterrows()):
+        ab.text(100 * l.share_at_limit + 2, yy, f"{100 * l.share_at_limit:.0f}%" if l.share_at_limit >= 0.005 else "never", fontsize=8, color=INK, va="center")
+        ab.text(132, yy, f"{100 * l.mean_loading:.0f}%", fontsize=8, color=INK2, va="center", ha="right", clip_on=False)
+    _axes_style(ab); ab.grid(axis="y", lw=0); ab.grid(axis="x", color=GRID, lw=0.6)
+    ab.set_xlim(0, 100); ab.set_ylim(-0.6, len(t) - 0.4); ab.set_xticks([0, 25, 50, 75, 100])
+    lab = []
+    for _, l in t.iterrows():
+        a, b = (l.from_zone, l.to_zone) if l.mean_flow_mw >= 0 else (l.to_zone, l.from_zone)
+        lab.append(f"{l['name'] if len(str(l['name'])) <= 24 else str(l['name'])[:22] + '…'}   {a} → {b}   {max(l.limit_fwd_mw, l.limit_rev_mw):,.0f} MW")
+    ab.set_yticks(y); ab.set_yticklabels(lab, fontsize=8, color=INK)
+    ab.set_xlabel("% of hours at ≥ 95% of the limit", fontsize=8.5, color=INK2)
+    ab.set_title("Hours at the limit", loc="left", fontsize=10, color=INK, pad=8)
+    ab.text(132, len(t) - 0.35, "average\nloading", fontsize=7.6, color=MUTED, ha="right", va="bottom", linespacing=1.1, clip_on=False)
+    which = "expected over the scenarios" if scenario == "expected" else f"scenario {scenario}"
+    fig.suptitle(f"Transmission between the zones: how full, and how often at the limit   {which}", x=0.012, y=0.965, ha="left", fontsize=13, color=INK, fontweight="bold")
+    inv = R["inv"]; p = float(inv.power_mw.sum())
+    fig.text(0.012, 0.915, "Width of a link = its limit. Filled part and number = average loading, filled from the exporting zone. Colour = share of hours at the limit."
+             + (f"   New storage {p:,.0f} MW." if p > 0 else "   No new storage."), fontsize=9, color=INK2, ha="left")
+    h = [Patch(fc=TRACK_C, ec="none", label="Unused part of the limit"), Patch(fc=FREE_C, ec="none", label="Used, never at the limit")] \
+        + [Patch(fc=_cong_color(v), ec="none", label=f"At the limit {int(v * 100)}% of hours") for v in (0.1, 0.4, 0.7, 1.0)]
+    fig.legend(handles=h, loc="lower left", bbox_to_anchor=(0.012, 0.01), ncol=6, frameon=False, fontsize=8.2, columnspacing=1.3, handlelength=1.6)
+    return _save(fig, out, "congestion_map" if scenario == "expected" else f"congestion_map_{scenario}")
 
 
 # ================================================================================================================
@@ -713,6 +859,13 @@ def plot_all(run_dir, out=None, year_scenario=None, winter=None):
     out = out or os.path.join(run_dir, "figures")
     files = [plot_investment_map(R, out), plot_operation_year(R, out, year_scenario), plot_operation_winter(R, out, winter), plot_event_mix(R, out),
              plot_demand_unserved(R, out), plot_kpi(R, out)]
+    try:                                                   # needs line_flow_<S>.csv.gz of the run folder
+        files.append(plot_congestion_map(R, out))
+        worst = max(R["scenarios"], key=lambda sp: (float(R["mix"][sp[0]].unserved.sum()), float(R["mix"][sp[0]].demand.sum())))[0]
+        if len(R["scenarios"]) > 1:
+            files.append(plot_congestion_map(R, out, worst))
+    except Exception as exc:
+        print(f"[congestion_map] skipped: {exc!r}")
     os.makedirs(out, exist_ok=True)
     event_table(R).round(3).to_csv(os.path.join(out, "mix_summary.csv"), index=False)
     return [f for f in files if f]
