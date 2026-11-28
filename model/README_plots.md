@@ -45,6 +45,7 @@ Options: `--year-scenario S4` (scenario of the top panel of `operation_year`), `
 | figure | shows |
 |---|---|
 | `investment_map` | one map, two bars per zone: new power (MW, blue) and new energy (MWh, orange) on top of the existing batteries (grey). Energy is drawn as MWh / 4: equal heights = a 4-hour battery, a lower orange bar = shorter |
+| `congestion_map`, `congestion_map_<S>` | the zone map with the links as pipes: width = limit, filled part and number = average loading (filled from the exporting zone), colour = share of hours at ≥ 95 % of the limit; next to it every link as a bar. For the expectation and for the scenario with the most unserved energy. Numbers in `line_congestion.csv` |
 | `operation_year` | generation mix over the year (daily mean) and the battery in every hour, one row per scenario |
 | `operation_winter` | hourly mix in the winter weeks, one row per scenario, cold-event window shaded |
 | `event_mix` | what supplies the extra demand of a cold event (change against the first scenario, same hours) |
