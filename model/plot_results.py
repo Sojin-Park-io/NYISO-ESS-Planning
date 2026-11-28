@@ -71,7 +71,7 @@ POWER_C, ENERGY_C, EXIST_C = "#257de0", "#f47230", "#b5b4ae"      # power bar, e
 DUR_REF = 4.0                                  # the energy bar is drawn as MWh / DUR_REF: equal bar heights = a 4-hour battery
 SCEN_C = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"]     # scenarios as lines (fixed order)
 UNSERVED_C, FLEX_C = "#ec4647", "#f4a3a3"
-BAR_AT = {"J": (-75.55, 40.05)}                # bar position where the label position of plot_siting leaves too little room above
+BAR_AT = {"J": (-75.55, 40.05), "B": (-77.3, 44.2)}                # bar position where the label position of plot_siting leaves too little room above
 
 
 # ================================================================================================================
