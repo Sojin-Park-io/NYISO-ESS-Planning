@@ -25,7 +25,7 @@ import pandas as pd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ap = argparse.ArgumentParser()
-ap.add_argument("--src", default=os.path.join(HERE, "..", "data_v3"))
+ap.add_argument("--src", default=os.path.join(HERE, "..", "data_raw", "data_v3"))
 ap.add_argument("--out", default=os.path.join(HERE, "..", "data_v4"))
 ap.add_argument("--fuel-case", default="IRM 2027-28 PBC")
 ap.add_argument("--ess-cost-case", default="Moderate")
@@ -168,7 +168,7 @@ src("GenData_v4", "FuelLimit", "nyca_load_above_mw", "the tier applies in Dec-Fe
 src("GenData_v4", "FuelLimit", "gas_cap_mw", "limit on total gas-fired output in zones F-K", "MW",
     "sum of GAS and DUAL (gas part) output in F-K <= cap", FL, "copied (available_gas_mw). In the source the values are UCAP and "
     "are applied as unit derates in the reliability model; here they cap the total output (modelling choice). Applied in Dec-Feb "
-    "(model/config.py)", "verified value / use as an output cap is an assumption")
+    "(model/basic/config.py)", "verified value / use as an output cap is an assumption")
 src("GenData_v4", "FuelLimit", "gas_plus_oil_cap_mw", "limit on total gas + oil output in zones F-K", "MW",
     "sum of GAS, DUAL (gas and oil) and OIL output in F-K <= cap", FL, "copied (total_available_fuel_mw)", "verified")
 

@@ -1,15 +1,15 @@
 """
 stochastic_reliability.py -- the stochastic storage planning model with a limit on unserved energy.
 
-    python -m model.stochastic_reliability                         # base model, each scenario's unserved energy <= 50 % of the
+    python -m model.modelingoption.stochastic_reliability                         # base model, each scenario's unserved energy <= 50 % of the
                                                                    # run without a limit, no storage target (Cihang's experiment)
-    python -m model.stochastic_reliability --by expected           # one limit on the expected unserved energy
-    python -m model.stochastic_reliability --by zone --kind percent --value 0.002    # each zone: EUE <= 0.002 % of its demand
-    python -m model.stochastic_reliability --by scenario --kind mwh --value 1000     # each scenario <= 1,000 MWh/yr
-    python -m model.stochastic_reliability --goal data --reserves --outage --large-load 0.25
-    python -m model.stochastic_reliability --horizon 2030-01-26 7 --solver highs     # one-week test
+    python -m model.modelingoption.stochastic_reliability --by expected           # one limit on the expected unserved energy
+    python -m model.modelingoption.stochastic_reliability --by zone --kind percent --value 0.002    # each zone: EUE <= 0.002 % of its demand
+    python -m model.modelingoption.stochastic_reliability --by scenario --kind mwh --value 1000     # each scenario <= 1,000 MWh/yr
+    python -m model.modelingoption.stochastic_reliability --goal data --reserves --outage --large-load 0.25
+    python -m model.modelingoption.stochastic_reliability --horizon 2030-01-26 7 --solver highs     # one-week test
 
-The limit is one more constraint on the model of model/stochastic_outage.py, so it can be combined with every switch
+The limit is one more constraint on the model of model/modelingoption/stochastic_outage.py, so it can be combined with every switch
 of that model (reserves, large load, cold outage, renewable build, value of lost load, storage target). No existing
 module is changed. Formulation: docs/nyiso_storage_planning_reliability.tex.
 
@@ -40,12 +40,12 @@ import time
 import numpy as np
 import pandas as pd
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 sys.path.insert(0, ROOT)
-from model.deterministic import solve  # noqa: E402
-from model import stochastic as base  # noqa: E402
-from model import stochastic_largeload as ll  # noqa: E402
-from model import stochastic_outage as so  # noqa: E402
+from model.basic.deterministic import solve  # noqa: E402
+from model.basic import stochastic as base  # noqa: E402
+from model.modelingoption import stochastic_largeload as ll  # noqa: E402
+from model.modelingoption import stochastic_outage as so  # noqa: E402
 
 RELIABILITY_DEFAULTS = dict(
     so.OUTAGE_DEFAULTS,
@@ -197,7 +197,7 @@ def report(Xs, LLs, Rs, Os, scen, sol, info, caps, ref, cfg, out_dir, timing=Non
                 + f"   (value of lost load {X0.voll:,.0f} $/MWh)")
             rel_json.update(reference=dict(power_mw=ref["power_mw"], energy_mwh=ref["energy_mwh"], objective=ref["objective"], eue_mwh=ref["eue"]),
                             extra_cost=extra, avoided_mwh=avoided, cost_per_mwh_avoided=(extra / avoided if avoided > 1e-6 else None))
-    text = "\n".join(lines) + "\n\n" + "*" * 100 + "\nreport of model/stochastic_outage.py for the same run\n" + "*" * 100 + "\n" + inner
+    text = "\n".join(lines) + "\n\n" + "*" * 100 + "\nreport of model/modelingoption/stochastic_outage.py for the same run\n" + "*" * 100 + "\n" + inner
     print(text)
     with open(os.path.join(out_dir, "summary.txt"), "w") as fh:
         fh.write(text + "\n")
@@ -233,7 +233,7 @@ def run(cfg):
     timing["total before writing results"] = time.time() - t0
     report(Xs, LLs, Rs, Os, scen, sol, info, caps, ref, cfg, out_dir, timing)
     try:
-        from model.plot_siting import plot_siting
+        from model.basic.plot_siting import plot_siting
         print("map:", plot_siting(out_dir))
     except Exception as exc:
         print(f"[plot_siting] skipped: {exc!r}")

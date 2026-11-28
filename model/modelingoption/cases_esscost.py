@@ -1,22 +1,22 @@
 """
 cases_esscost.py -- sensitivity of the investment to the cost of storage: one ratio on the whole storage cost.
 
-    python -m model.cases_esscost esscost             # reserves on, 3 GW target: cost x 1.0 / 0.75 / 0.5 / 0.35 / 0.25 / 0.15
-    python -m model.cases_esscost final               # the comparison for the presentation: base / CLCPA / large load 50% / both,
+    python -m model.modelingoption.cases_esscost esscost             # reserves on, 3 GW target: cost x 1.0 / 0.75 / 0.5 / 0.35 / 0.25 / 0.15
+    python -m model.modelingoption.cases_esscost final               # the comparison for the presentation: base / CLCPA / large load 50% / both,
                                                       #   each with and without the 3 GW target (8 cases, normal storage cost)
-    python -m model.cases_esscost esscost --horizon 2030-01-27 2 --solver highs      # quick test
+    python -m model.modelingoption.cases_esscost esscost --horizon 2030-01-27 2 --solver highs      # quick test
 
-    from model.cases_esscost import run_cases_esscost, CASE_SETS_ESSCOST
+    from model.modelingoption.cases_esscost import run_cases_esscost, CASE_SETS_ESSCOST
     table, zones, out_dir = run_cases_esscost(CASE_SETS_ESSCOST["esscost"], name="esscost")
     # own ratios:
     run_cases_esscost({f"cost x {k}": dict(ess_cost_scale=k) for k in (1.0, 0.8, 0.6, 0.4, 0.2)})
 
-Setting of a case (on top of every setting of model/cases_outage.py: reserves, large_load_share, cold_outage, re_sheet, ...)
+Setting of a case (on top of every setting of model/modelingoption/cases_outage.py: reserves, large_load_share, cold_outage, re_sheet, ...)
     ess_cost_scale     multiplies both annualised costs of ESSData_v4 (c_power 48,893 $/MW-yr and c_energy 22,226 $/MWh-yr)
 The site fixed cost is not scaled. Defaults of this module: reserves on, 3 GW target, no large load, no cold outage.
 
-Nothing else changes: the model is model/stochastic_outage.py (all extensions as switches); the two cost numbers are
-scaled when the inputs are built. Outputs as in model/cases_outage.py plus esscost.txt and the cost columns in summary.csv;
+Nothing else changes: the model is model/modelingoption/stochastic_outage.py (all extensions as switches); the two cost numbers are
+scaled when the inputs are built. Outputs as in model/modelingoption/cases_outage.py plus esscost.txt and the cost columns in summary.csv;
 every case folder has the standard data/ files, so   python -m model.plot_results results/CASES_esscost_...   draws it.
 """
 import argparse
@@ -26,11 +26,11 @@ import sys
 
 import pandas as pd
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 sys.path.insert(0, ROOT)
-from model import stochastic as base  # noqa: E402
-from model.cases_outage import run_cases_outage  # noqa: E402
-from model.stochastic_outage import OUTAGE_DEFAULTS  # noqa: E402
+from model.basic import stochastic as base  # noqa: E402
+from model.modelingoption.cases_outage import run_cases_outage  # noqa: E402
+from model.modelingoption.stochastic_outage import OUTAGE_DEFAULTS  # noqa: E402
 
 NO_GOAL = dict(goal_statewide_mw=None)
 LL50 = dict(large_load_share=0.5, large_load_flexible_price=1000.0)

@@ -1,11 +1,11 @@
 """
 plot_siting.py -- NYISO zonal map of the storage siting and sizing result.
 
-Called automatically at the end of every model run (model/deterministic.py). Also usable on its own:
+Called automatically at the end of every model run (model/basic/deterministic.py). Also usable on its own:
 
-    python -m model.plot_siting results/DET_S1_base_...              # one run  -> <run>/siting_map.png/.pdf
-    python -m model.plot_siting results/DET_S1_... results/DET_S4_... --out results/compare.png   # side by side
-    python -m model.plot_siting results/DET_S1_... --style schematic                             # box diagram
+    python -m model.basic.plot_siting results/DET_S1_base_...              # one run  -> <run>/siting_map.png/.pdf
+    python -m model.basic.plot_siting results/DET_S1_... results/DET_S4_... --out results/compare.png   # side by side
+    python -m model.basic.plot_siting results/DET_S1_... --style schematic                             # box diagram
 
 Two styles
   geo        (default) NYISO zone map A-K, from data_raw/gis/nyiso_zones_approx.geojson
@@ -33,7 +33,7 @@ from matplotlib.colors import LinearSegmentedColormap, Normalize  # noqa: E402
 from matplotlib.patches import FancyBboxPatch, Polygon as MplPolygon  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ZONES_GEOJSON = os.path.join(HERE, "..", "data_raw", "gis", "nyiso_zones_approx.geojson")
+ZONES_GEOJSON = os.path.join(HERE, "..", "..", "data_raw", "gis", "nyiso_zones_approx.geojson")
 
 ZONE_NAME = {"A": "West", "B": "Genesee", "C": "Central", "D": "North", "E": "Mohawk Valley", "F": "Capital",
              "G": "Hudson Valley", "H": "Millwood", "I": "Dunwoodie", "J": "New York City", "K": "Long Island"}

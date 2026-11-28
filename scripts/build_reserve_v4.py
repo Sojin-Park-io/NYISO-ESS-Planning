@@ -4,7 +4,7 @@ build_reserve_v4.py -- write data_v4/Reserve_v4.xlsx: the inputs of the planning
     python scripts/build_reserve_v4.py
 
 Reserve_v4.xlsx holds everything the reserve extension adds to the optimisation and nothing else. The other data_v4
-workbooks are not changed. The model that reads it is model/stochastic_reserve.py (formulation:
+workbooks are not changed. The model that reads it is model/modelingoption/stochastic_reserve.py (formulation:
 docs/nyiso_storage_planning_reserve.tex).
 
     Areas          the five NYISO reserve regions and the load zones in each
@@ -127,7 +127,7 @@ def main():
         ("all", "Thunderstorm Alerts", LRR, "SENY and NYC requirements drop to zero during Thunderstorm Alerts; not modelled", "left out"),
     ], columns=["sheet", "content", "original_source", "how_built", "status"])
     readme = pd.DataFrame({"Reserve_v4": [
-        "Inputs of the planning model WITH operating reserves (model/stochastic_reserve.py).",
+        "Inputs of the planning model WITH operating reserves (model/modelingoption/stochastic_reserve.py).",
         "Formulation: docs/nyiso_storage_planning_reserve.tex. Written by scripts/build_reserve_v4.py; do not edit by hand.",
         "The other data_v4 workbooks are unchanged and are still read by the reserve model.",
         "",

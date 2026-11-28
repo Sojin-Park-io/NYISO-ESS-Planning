@@ -7,9 +7,9 @@ An extension of the stochastic model. Nothing existing is changed: `deterministi
 |---|---|
 | `data_v4/Reserve_v4.xlsx` | all inputs the extension adds (written by `scripts/build_reserve_v4.py`) |
 | `docs/nyiso_storage_planning_reserve.tex` / `.pdf` | formulation of the extension |
-| `model/reserve_inputs.py` | reads `Reserve_v4.xlsx` into arrays |
-| `model/stochastic_reserve.py` | the model: `stochastic.py` plus reserve variables, requirements and shortage pricing |
-| `model/cases_reserve.py` | case sets for the reserve model, same comparison files as `cases.py` |
+| `model/modelingoption/reserve_inputs.py` | reads `Reserve_v4.xlsx` into arrays |
+| `model/modelingoption/stochastic_reserve.py` | the model: `stochastic.py` plus reserve variables, requirements and shortage pricing |
+| `model/modelingoption/cases_reserve.py` | case sets for the reserve model, same comparison files as `cases.py` |
 | `data_raw/nyiso/reserves/` | the two NYISO source documents |
 
 ## What is added
@@ -32,22 +32,22 @@ An extension of the stochastic model. Nothing existing is changed: `deterministi
 
 ```bash
 python scripts/build_reserve_v4.py                           # only after changing the reserve data
-python -m model.stochastic_reserve                           # S1-S4, full year, Gurobi
-python -m model.stochastic_reserve --horizon 2030-01-15 28   # four-week test
-python -m model.stochastic_reserve --vss                     # also EEV and VSS
-python -m model.stochastic_reserve --no-goal                 # without the 3,000 MW target
-python -m model.stochastic_reserve --no-reserves             # requirements off: gives the result of model.stochastic
-python -m model.stochastic_reserve --reserve-price-flat 10000    # every MW of reserve shortage at 10,000 $/MWh
-python -m model.stochastic_reserve --scenarios S4            # one scenario: the deterministic model with reserves
-python -m model.cases_reserve reserve                        # five cases: no reserves / NYISO curves / shortage at VOLL
-python -m model.cases_reserve re                             # firm_2030 vs clcpa_2030 with reserves
+python -m model.modelingoption.stochastic_reserve                           # S1-S4, full year, Gurobi
+python -m model.modelingoption.stochastic_reserve --horizon 2030-01-15 28   # four-week test
+python -m model.modelingoption.stochastic_reserve --vss                     # also EEV and VSS
+python -m model.modelingoption.stochastic_reserve --no-goal                 # without the 3,000 MW target
+python -m model.modelingoption.stochastic_reserve --no-reserves             # requirements off: gives the result of model.basic.stochastic
+python -m model.modelingoption.stochastic_reserve --reserve-price-flat 10000    # every MW of reserve shortage at 10,000 $/MWh
+python -m model.modelingoption.stochastic_reserve --scenarios S4            # one scenario: the deterministic model with reserves
+python -m model.modelingoption.cases_reserve reserve                        # five cases: no reserves / NYISO curves / shortage at VOLL
+python -m model.modelingoption.cases_reserve re                             # firm_2030 vs clcpa_2030 with reserves
 ```
 
 ```python
-from model.stochastic_reserve import RESERVE_DEFAULTS, run
+from model.modelingoption.stochastic_reserve import RESERVE_DEFAULTS, run
 Xs, sol, info, out_dir = run(dict(RESERVE_DEFAULTS, vss=True))
 
-from model.cases_reserve import run_cases_reserve, CASE_SETS_RESERVE
+from model.modelingoption.cases_reserve import run_cases_reserve, CASE_SETS_RESERVE
 table, zones, out_dir = run_cases_reserve(CASE_SETS_RESERVE["reserve"], name="reserve")
 ```
 
@@ -70,10 +70,10 @@ The total objective is energy part + reserve shortage + tie-break; `summary.txt`
 
 ## Checks made
 
-- `--no-reserves` on S1-S4, 7 days from 2030-01-20 (HiGHS): 2,315,609,074 $/yr, the same as `model.stochastic`.
+- `--no-reserves` on S1-S4, 7 days from 2030-01-20 (HiGHS): 2,315,609,074 $/yr, the same as `model.basic.stochastic`.
 - Reserves on, same horizon: optimal, total objective recomputed from the solution matches.
 - The full year with reserves has not been run here (it needs a full Gurobi licence). The model has about a quarter more
-  variables than `model.stochastic`.
+  variables than `model.basic.stochastic`.
 
 ## Limits
 

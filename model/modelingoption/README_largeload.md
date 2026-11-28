@@ -11,15 +11,15 @@ workbooks are as before.
 | `large_load_flexible_price` | `None` / `1000` | `None`: flexible load is like any other load (value of lost load). A number: it can be reduced at that $/MWh |
 | `cold_outage` | `False` | reserved for cold-weather generator outages; not built yet, `True` stops with a message |
 
-All off = `model.stochastic`. Only `reserves` on = `model.stochastic_reserve`.
+All off = `model.basic.stochastic`. Only `reserves` on = `model.modelingoption.stochastic_reserve`.
 
 | new file | what |
 |---|---|
 | `data_v4/LargeLoad_v4.xlsx` | the additional large loads, separate from `DemData_v4` (written by `scripts/build_largeload_v4.py`) |
 | `docs/nyiso_storage_planning_largeload.tex` / `.pdf` | formulation of the large-load extension |
-| `model/largeload_inputs.py` | reads `LargeLoad_v4.xlsx` |
-| `model/stochastic_largeload.py` | the model with switches |
-| `model/cases_largeload.py` | case sets, same comparison files as `cases.py` |
+| `model/modelingoption/largeload_inputs.py` | reads `LargeLoad_v4.xlsx` |
+| `model/modelingoption/stochastic_largeload.py` | the model with switches |
+| `model/modelingoption/cases_largeload.py` | case sets, same comparison files as `cases.py` |
 | `data_raw/nyiso/largeload/` | NYISO Power Trends 2026 and the source notes |
 
 ## Which loads are added
@@ -54,21 +54,21 @@ difference of 9,726 MW. These are requests, not commitments: NYISO did not put t
 
 ```bash
 python scripts/build_largeload_v4.py                                   # only after changing the large-load data
-python -m model.stochastic_largeload --large-load 0.5                  # 50 %, flexible load like other load, reserves on
-python -m model.stochastic_largeload --large-load 0.5 --flexible-price 1000
-python -m model.stochastic_largeload --large-load 1.0 --no-reserves
-python -m model.stochastic_largeload --large-load 0.25 --no-goal --vss
-python -m model.stochastic_largeload --large-load 0.5 --horizon 2030-01-15 28    # four-week test
-python -m model.cases_largeload largeload            # 0 / 25 / 50 / 100 %  x  flexible like other load / at 1,000 $/MWh (7 cases)
-python -m model.cases_largeload largeload_reserve    # reserves off / on  x  large load 0 / 50 % (4 cases)
-python -m model.cases_largeload largeload_notarget   # 0 / 25 / 50 / 100 % without the 3 GW target (4 cases)
+python -m model.modelingoption.stochastic_largeload --large-load 0.5                  # 50 %, flexible load like other load, reserves on
+python -m model.modelingoption.stochastic_largeload --large-load 0.5 --flexible-price 1000
+python -m model.modelingoption.stochastic_largeload --large-load 1.0 --no-reserves
+python -m model.modelingoption.stochastic_largeload --large-load 0.25 --no-goal --vss
+python -m model.modelingoption.stochastic_largeload --large-load 0.5 --horizon 2030-01-15 28    # four-week test
+python -m model.modelingoption.cases_largeload largeload            # 0 / 25 / 50 / 100 %  x  flexible like other load / at 1,000 $/MWh (7 cases)
+python -m model.modelingoption.cases_largeload largeload_reserve    # reserves off / on  x  large load 0 / 50 % (4 cases)
+python -m model.modelingoption.cases_largeload largeload_notarget   # 0 / 25 / 50 / 100 % without the 3 GW target (4 cases)
 ```
 
 ```python
-from model.stochastic_largeload import LARGELOAD_DEFAULTS, run
+from model.modelingoption.stochastic_largeload import LARGELOAD_DEFAULTS, run
 Xs, sol, info, out_dir = run(dict(LARGELOAD_DEFAULTS, large_load_share=0.5, large_load_flexible_price=1000))
 
-from model.cases_largeload import run_cases_largeload, CASE_SETS_LARGELOAD
+from model.modelingoption.cases_largeload import run_cases_largeload, CASE_SETS_LARGELOAD
 table, zones, out_dir = run_cases_largeload(CASE_SETS_LARGELOAD["largeload"], name="largeload")
 table, zones, out_dir = run_cases_largeload({                      # any combination of the switches
     "reserves off, LL 25%": dict(reserves=False, large_load_share=0.25),
@@ -97,8 +97,8 @@ reported separately, and the demand columns are net of it.
 
 HiGHS, short horizons (the container has only a size-limited Gurobi licence).
 
-- All switches off, S1-S4, 3 days from 2030-01-20: 2,090,268,208 $/yr, the same as `model.stochastic`.
+- All switches off, S1-S4, 3 days from 2030-01-20: 2,090,268,208 $/yr, the same as `model.basic.stochastic`.
 - 50 % large load with flexible load at 1,000 $/MWh, 3 days from 2030-01-27: optimal; the total objective recomputed from
   the solution matches (1.5e-16); flexible load is reduced before firm load is shed.
-- `python -m model.cases_largeload largeload_reserve --horizon 2030-01-27 2`: four cases run and all files are written.
+- `python -m model.modelingoption.cases_largeload largeload_reserve --horizon 2030-01-27 2`: four cases run and all files are written.
 - Not run here: any full-year case.

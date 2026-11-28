@@ -17,8 +17,8 @@ ZONES = list("ABCDEFGHIJK")
 ap = argparse.ArgumentParser()
 ap.add_argument("--src", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data_raw", "ext"),
                 help="folder holding the NYgrid repos (default: data_raw/ext)")
-ap.add_argument("--out", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data_v3"))
-ap.add_argument("--gb26", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data_gb26_parsed"),
+ap.add_argument("--out", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data_raw", "data_v3"))
+ap.add_argument("--gb26", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data_raw", "data_gb26_parsed"),
                 help="folder with gb26_*.csv produced by parse_gb26*.py from the 2026 Gold Book PDF")
 args = ap.parse_args()
 GB26_DIR = args.gb26
@@ -923,7 +923,7 @@ CHECK = pd.DataFrame([
   "technology costs only, same in every zone; add a zonal cost multiplier for J/K (land, FDNY rules, underground interconnection)"),
  ("CRF", "capital recovery factor", "1st", "ESSData ESS_cost_model (r, ITC, lifetime 15 yr)", "assumed", "7% real and 30% ITC are assumptions"),
  ("Xbar^P_z", "max ESS power buildable in zone z (siting limit)", "1st", "-", "not limited",
-  "no siting limit by default (decision 2026-11-24); x_max_by_zone in model/config.py for sensitivity runs"),
+  "no siting limit by default (decision 2026-11-24); x_max_by_zone in model/basic/config.py for sensitivity runs"),
  ("tau_min, tau_max", "duration bounds", "1st", "ESSData ESS_cost_model (2-10 h)", "ok", ""),
  ("P^0_z, E^0_z", "existing storage", "1st/2nd", "ESSData ESS_existing / ESS_existing_zone", "ok", "energy uses assumed 4 h / 10 h"),
  ("P^tgt, zonal targets", "installation goals", "1st", "Goals category storage_goal", "ok", "statewide 3/6 GW, NYC 500 MW (2025) / 2 GW (proposed), LI 750 MW"),

@@ -14,15 +14,15 @@ workbooks are as before.
 | `voll_usd_per_mwh` | `None` (10,000) or a number | value of lost load |
 | `goal_statewide_mw` | `"data"` (3,000) / `None` | storage target |
 
-All off = `model.stochastic`. `cold_outage=False` = `model.stochastic_largeload`.
+All off = `model.basic.stochastic`. `cold_outage=False` = `model.modelingoption.stochastic_largeload`.
 
 | new file | what |
 |---|---|
 | `data_v4/Outage_v4.xlsx` | outage rate table, NYISO design temperatures, hourly temperature of every scenario (written by `scripts/build_outage_v4.py`) |
 | `docs/nyiso_storage_planning_outage.tex` / `.pdf` | formulation |
-| `model/outage_inputs.py` | reads `Outage_v4.xlsx` and computes the derating |
-| `model/stochastic_outage.py` | the model with all switches |
-| `model/cases_outage.py` | case sets |
+| `model/modelingoption/outage_inputs.py` | reads `Outage_v4.xlsx` and computes the derating |
+| `model/modelingoption/stochastic_outage.py` | the model with all switches |
+| `model/modelingoption/cases_outage.py` | case sets |
 | `scripts/fetch_outage_weather.py`, `data_raw/weather/` | download of the temperatures, and the downloaded files |
 
 ## What the outage switch does
@@ -65,22 +65,22 @@ No variable or constraint is added, so the run time is about that of the model w
 ```bash
 python scripts/fetch_outage_weather.py       # only to download the temperatures again (files are in data_raw/weather)
 python scripts/build_outage_v4.py            # only after changing the outage data
-python -m model.stochastic_outage                                    # outage in the event windows, reserves on
-python -m model.stochastic_outage --outage-scope winter
-python -m model.stochastic_outage --large-load 0.25 --flexible-price 1000
-python -m model.stochastic_outage --no-reserves --no-goal --voll 50000 --re-sheet RE_2030_CLCPA
-python -m model.stochastic_outage --vss --horizon 2030-01-15 28      # four-week test
-python -m model.cases_outage outage        # outage off / event / winter, with and without the 3 GW target (6 cases)
-python -m model.cases_outage switches      # reserves off/on x large load 0/25 % x outage off/on (8 cases)
-python -m model.cases_outage outage_re     # firm_2030 / clcpa_2030 x outage off/on (4 cases)
-python -m model.cases_outage outage_voll   # outage on, no target, value of lost load 10k / 25k / 50k / 75k (4 cases)
+python -m model.modelingoption.stochastic_outage                                    # outage in the event windows, reserves on
+python -m model.modelingoption.stochastic_outage --outage-scope winter
+python -m model.modelingoption.stochastic_outage --large-load 0.25 --flexible-price 1000
+python -m model.modelingoption.stochastic_outage --no-reserves --no-goal --voll 50000 --re-sheet RE_2030_CLCPA
+python -m model.modelingoption.stochastic_outage --vss --horizon 2030-01-15 28      # four-week test
+python -m model.modelingoption.cases_outage outage        # outage off / event / winter, with and without the 3 GW target (6 cases)
+python -m model.modelingoption.cases_outage switches      # reserves off/on x large load 0/25 % x outage off/on (8 cases)
+python -m model.modelingoption.cases_outage outage_re     # firm_2030 / clcpa_2030 x outage off/on (4 cases)
+python -m model.modelingoption.cases_outage outage_voll   # outage on, no target, value of lost load 10k / 25k / 50k / 75k (4 cases)
 ```
 
 ```python
-from model.stochastic_outage import OUTAGE_DEFAULTS, run
+from model.modelingoption.stochastic_outage import OUTAGE_DEFAULTS, run
 Xs, sol, info, out_dir = run(dict(OUTAGE_DEFAULTS, cold_outage_scope="winter", vss=True))
 
-from model.cases_outage import run_cases_outage, CASE_SETS_OUTAGE
+from model.modelingoption.cases_outage import run_cases_outage, CASE_SETS_OUTAGE
 table, zones, out_dir = run_cases_outage(CASE_SETS_OUTAGE["outage"], name="outage")
 table, zones, out_dir = run_cases_outage({                           # any combination of the switches
     "CLCPA, outage, LL 25%, VOLL 25k, no target": dict(re_sheet="RE_2030_CLCPA", large_load_share=0.25,
@@ -108,9 +108,9 @@ table, zones, out_dir = run_cases_outage({                           # any combi
 
 HiGHS, short horizons (the container has only a size-limited Gurobi licence).
 
-- All switches off, S1-S4, 3 days from 2030-01-20: 2,090,268,208 $/yr, the same as `model.stochastic`.
+- All switches off, S1-S4, 3 days from 2030-01-20: 2,090,268,208 $/yr, the same as `model.basic.stochastic`.
 - Outage on, 4 days from 2030-01-27: optimal; objective recomputed from the solution matches (2.5e-16). Capability lost
   peaks at 2,641 MW in S2 and S4 (424 MW in zones A-E, 2,217 MW in zones F-K) and 1,575 MW in S3; S1 is not derated.
-- `python -m model.cases_outage outage --horizon 2030-01-28 2`: six cases run and all files are written. With `winter`,
+- `python -m model.modelingoption.cases_outage outage --horizon 2030-01-28 2`: six cases run and all files are written. With `winter`,
   S1 loses up to 1,674 MW.
 - Not run here: any full-year case.

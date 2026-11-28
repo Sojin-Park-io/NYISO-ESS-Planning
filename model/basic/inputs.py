@@ -1,8 +1,8 @@
 """
 inputs.py -- turn the data_v4 workbooks into the arrays the planning model needs.
 
-    from model.inputs import build_inputs
-    X = build_inputs(cfg)          # cfg = model.config.DEFAULTS (+ changes)
+    from model.basic.inputs import build_inputs
+    X = build_inputs(cfg)          # cfg = model.basic.config.DEFAULTS (+ changes)
 
 Everything is a numpy array indexed by zone (Z, order A..K), representative generator (G), line (L),
 interface group (I) and hour (T). The arrays are documented in ModelInputs below.
@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 ZONES = list("ABCDEFGHIJK")
 X_BIG = 1.0e5   # MW, larger than any useful storage size in a zone (about 3 x the NYCA peak)
 

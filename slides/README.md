@@ -20,12 +20,12 @@ H, I and J are drawn just outside their zone with a short leader line).
 | File | Slide step | Content | Data read |
 |---|---|---|---|
 | `step1.png` | 01 Zones | zone markers and zone names | — |
-| `step2.png` | 02 Load | zones shaded by 2030 winter peak load, value per zone | `data_v3/csv/DemData_v3__Targets2030.csv` (`winter_cp_mw_2030_31`) |
-| `step3.png` | 03 Generators | capacity mix pie per zone, pie area ~ MW. Thermal: winter capability summed by **fuel class** (NUC, GAS, DUAL, OIL, OTHER), not by unit type. Renewables: installed capacity, scenario `firm_2030` (hydro, land + offshore wind, utility PV) | `data_v4/GenData_v4.xlsx` (`Generators`), `data_v3/csv/REData_v3__Capacity.csv` |
+| `step2.png` | 02 Load | zones shaded by 2030 winter peak load, value per zone | `data_raw/data_v3/csv/DemData_v3__Targets2030.csv` (`winter_cp_mw_2030_31`) |
+| `step3.png` | 03 Generators | capacity mix pie per zone, pie area ~ MW. Thermal: winter capability summed by **fuel class** (NUC, GAS, DUAL, OIL, OTHER), not by unit type. Renewables: installed capacity, scenario `firm_2030` (hydro, land + offshore wind, utility PV) | `data_v4/GenData_v4.xlsx` (`Generators`), `data_raw/data_v3/csv/REData_v3__Capacity.csv` |
 | `step4.png` | 04 Transmission | 14 inter-zonal links (line width ~ winter forward limit): 12 existing (solid) and 2 new Propel NY lines N01 (I–K), N02 (J–K) (orange dashed, drawn beside the existing line of the same zone pair); four labelled interfaces | `data_v4/NetData_v4.xlsx` (`Lines`) |
 | `step5.png` | 05 Policy goals | text boxes: 3,000 MW new bulk storage goal (constraint), CLCPA 70 % renewable (sensitivity case), DEC Peaker Rule in zone J (29 units, −652 MW) | values written in the script (from `data_v4/ESSData_v4.xlsx` `Goals` and `data_v3` GenData `Retiring`) |
 | `step6.png` | 06 ESS | one large battery icon ("Candidate: Li-ion battery") | `figures/icons/ess_orange.png` |
-| `step7.png` | 07 Winter storms | zones shaded by added demand in scenario S4 vs. S1 (GWh) | `data_v3/csv/DemData_v3__Demand_2030.csv`, `DemData_v3__Demand_2030_S4.csv` |
+| `step7.png` | 07 Winter storms | zones shaded by added demand in scenario S4 vs. S1 (GWh) | `data_raw/data_v3/csv/DemData_v3__Demand_2030.csv`, `DemData_v3__Demand_2030_S4.csv` |
 
 Notes:
 - Zone outlines are **approximate**: NYISO does not publish a zone boundary file, so

@@ -1,19 +1,19 @@
 """
-cases_largeload.py -- run named cases of model/stochastic_largeload.py (the model with switches) and save one comparison.
+cases_largeload.py -- run named cases of model/modelingoption/stochastic_largeload.py (the model with switches) and save one comparison.
 
-    python -m model.cases_largeload largeload            # 0 / 25 / 50 / 100 % large load x flexible load firm or at 1,000 $/MWh
-    python -m model.cases_largeload largeload_reserve    # reserves off / on  x  large load 0 / 50 %
-    python -m model.cases_largeload largeload_notarget   # same shares without the 3 GW storage target
-    python -m model.cases_largeload largeload --horizon 2030-01-15 28    # quick test
+    python -m model.modelingoption.cases_largeload largeload            # 0 / 25 / 50 / 100 % large load x flexible load firm or at 1,000 $/MWh
+    python -m model.modelingoption.cases_largeload largeload_reserve    # reserves off / on  x  large load 0 / 50 %
+    python -m model.modelingoption.cases_largeload largeload_notarget   # same shares without the 3 GW storage target
+    python -m model.modelingoption.cases_largeload largeload --horizon 2030-01-15 28    # quick test
 
-    from model.cases_largeload import run_cases_largeload, CASE_SETS_LARGELOAD
+    from model.modelingoption.cases_largeload import run_cases_largeload, CASE_SETS_LARGELOAD
     table, zones, out_dir = run_cases_largeload(CASE_SETS_LARGELOAD["largeload"], name="largeload")
 
 A case is a name and the settings that differ from stochastic_largeload.LARGELOAD_DEFAULTS, so any combination of the
 switches can be compared:  reserves=True/False,  large_load_share=0/0.25/0.5/1,  large_load_flexible_price=None/1000.
-Outputs as in model/cases.py (results/CASES_<name>_<time>/: summary.csv, storage_by_zone.csv, summary.txt,
+Outputs as in model/basic/cases.py (results/CASES_<name>_<time>/: summary.csv, storage_by_zone.csv, summary.txt,
 siting_compare.png) plus the switch, large-load and reserve columns in summary.csv and largeload.txt.
-model/cases.py is not changed: this module calls its run_cases with the model with switches as the runner.
+model/basic/cases.py is not changed: this module calls its run_cases with the model with switches as the runner.
 """
 import argparse
 import json
@@ -22,10 +22,10 @@ import sys
 
 import pandas as pd
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 sys.path.insert(0, ROOT)
-from model import cases  # noqa: E402
-from model.stochastic_largeload import LARGELOAD_DEFAULTS, run as run_largeload  # noqa: E402
+from model.basic import cases  # noqa: E402
+from model.modelingoption.stochastic_largeload import LARGELOAD_DEFAULTS, run as run_largeload  # noqa: E402
 
 NO_GOAL = dict(goal_statewide_mw=None)
 CHEAP = 1000.0          # LargeLoad_v4 Parameters flexible_price_usd_per_mwh
@@ -64,7 +64,7 @@ CASE_SETS_LARGELOAD = {
 
 
 def run_cases_largeload(case_set, name="largeload", common=None):
-    """cases.run_cases with model/stochastic_largeload.py as the model. Returns (summary table, zone table, folder)."""
+    """cases.run_cases with model/modelingoption/stochastic_largeload.py as the model. Returns (summary table, zone table, folder)."""
     keep = cases.run
     cases.run = run_largeload                    # run_cases calls the module-level run for every case
     try:

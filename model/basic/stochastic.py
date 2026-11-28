@@ -1,16 +1,16 @@
 """
 stochastic.py -- two-stage stochastic zonal storage siting and sizing for NYISO 2030 (deterministic equivalent).
 
-    python -m model.stochastic                              # S1-S4, full year, Gurobi (large: see model/README.md)
-    python -m model.stochastic --horizon 2030-01-15 28      # four-week test run (operating cost scaled to a year)
-    python -m model.stochastic --solver highs               # without a Gurobi licence (slower)
-    python -m model.stochastic --vss                        # also EEV and VSS (two more solves)
-    python -m model.stochastic --scenarios S1 S4            # subset of scenarios, probabilities rescaled
-    python -m model.stochastic --no-goal                    # without the statewide storage target
+    python -m model.basic.stochastic                              # S1-S4, full year, Gurobi (large: see model/README.md)
+    python -m model.basic.stochastic --horizon 2030-01-15 28      # four-week test run (operating cost scaled to a year)
+    python -m model.basic.stochastic --solver highs               # without a Gurobi licence (slower)
+    python -m model.basic.stochastic --vss                        # also EEV and VSS (two more solves)
+    python -m model.basic.stochastic --scenarios S1 S4            # subset of scenarios, probabilities rescaled
+    python -m model.basic.stochastic --no-goal                    # without the statewide storage target
 
 Formulation: docs/nyiso_storage_planning.tex, Section 4 (STO), solved as the deterministic equivalent (eq. de):
   - first stage (once): v_z binary siting, x^P_z, x^E_z sizing, investment constraints
-  - second stage (once per scenario): the operating variables and constraints of model/deterministic.py
+  - second stage (once per scenario): the operating variables and constraints of model/basic/deterministic.py
     (add_operation), with the demand and the fuel hours / caps of that scenario
   - objective: C^inv + kappa * sum_w pi_w C^op,w
 The scenarios are coupled only through x^P_z and x^E_z. With one scenario this is the deterministic model.
@@ -28,11 +28,11 @@ import pandas as pd
 import gurobipy as gp
 from gurobipy import GRB
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 sys.path.insert(0, ROOT)
-from model.config import DEFAULTS  # noqa: E402
-from model.inputs import build_inputs, scenario_table, X_BIG  # noqa: E402
-from model.deterministic import add_first_stage, add_operation, build_model as build_det, solve  # noqa: E402
+from model.basic.config import DEFAULTS  # noqa: E402
+from model.basic.inputs import build_inputs, scenario_table, X_BIG  # noqa: E402
+from model.basic.deterministic import add_first_stage, add_operation, build_model as build_det, solve  # noqa: E402
 
 FIRST = ["v", "xP", "xE"]
 WINTER_PEAK_MONTHS = (12, 1, 2)      # the scenarios differ only in the winter: report the peak of these months
@@ -259,8 +259,8 @@ def report(Xs, scen, sol, info, cfg, out_dir, vss=None, timing=None):
                        info={k: (float(x) if isinstance(x, (int, float, np.floating)) else str(x)) for k, x in info.items()},
                        investment=inv, generation=exp_gen, shedding=exp_shed, eue_mwh=float(edf.expected.sum()), vss=vss_json, timing_s=timing),
                   fh, indent=1, default=str)
-    try:                                          # the same solution in the standard format of model/export.py (<run>/data/)
-        from model.export import export_run
+    try:                                          # the same solution in the standard format of model/basic/export.py (<run>/data/)
+        from model.basic.export import export_run
         export_run(Xs, scen, sol, cfg, out_dir, info.get("objective"))
     except Exception as exc:                      # an export problem must not lose the solved run
         print(f"[export] skipped: {exc!r}")
@@ -290,8 +290,8 @@ def run(cfg):
         timing["VSS (two more models)"] = time.time() - t1
     timing["total before writing results"] = time.time() - t0
     report(Xs, scen, sol, info, cfg, out_dir, vss, timing)
-    try:                                          # siting map (model/plot_siting.py); links show the expected share of hours
-        from model.plot_siting import plot_siting
+    try:                                          # siting map (model/basic/plot_siting.py); links show the expected share of hours
+        from model.basic.plot_siting import plot_siting
         print("map:", plot_siting(out_dir))
     except Exception as exc:                      # a plotting problem must not lose the solved run
         print(f"[plot_siting] skipped: {exc!r}")

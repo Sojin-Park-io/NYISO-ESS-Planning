@@ -1,20 +1,20 @@
 """
 stochastic_largeload.py -- the stochastic storage planning model with its extensions as switches.
 
-    python -m model.stochastic_largeload --large-load 0.5                     # 50 % of the requested large loads, reserves on
-    python -m model.stochastic_largeload --large-load 0.5 --flexible-price 1000   # flexible part can be reduced at 1,000 $/MWh
-    python -m model.stochastic_largeload --large-load 1.0 --no-reserves       # all requested loads, without reserves
-    python -m model.stochastic_largeload --large-load 0                       # no large load: = model.stochastic_reserve
-    python -m model.stochastic_largeload --large-load 0.25 --no-goal --vss --horizon 2030-01-15 28
+    python -m model.modelingoption.stochastic_largeload --large-load 0.5                     # 50 % of the requested large loads, reserves on
+    python -m model.modelingoption.stochastic_largeload --large-load 0.5 --flexible-price 1000   # flexible part can be reduced at 1,000 $/MWh
+    python -m model.modelingoption.stochastic_largeload --large-load 1.0 --no-reserves       # all requested loads, without reserves
+    python -m model.modelingoption.stochastic_largeload --large-load 0                       # no large load: = model.modelingoption.stochastic_reserve
+    python -m model.modelingoption.stochastic_largeload --large-load 0.25 --no-goal --vss --horizon 2030-01-15 28
 
 One model, three switches (settings in LARGELOAD_DEFAULTS):
 
-    reserves           True / False     locational operating reserves (model/stochastic_reserve.py, data_v4/Reserve_v4.xlsx)
+    reserves           True / False     locational operating reserves (model/modelingoption/stochastic_reserve.py, data_v4/Reserve_v4.xlsx)
     large_load_share   0 ... 1          share of the requested large loads added to the demand (data_v4/LargeLoad_v4.xlsx)
     cold_outage        False            cold-weather generator outages: not built yet, the switch is reserved for it
 
-With all switches off this is model/stochastic.py; with only reserves on it is model/stochastic_reserve.py. Neither of
-them, nor model/deterministic.py, is changed: this module builds the reserve model and adds the large loads on top.
+With all switches off this is model/basic/stochastic.py; with only reserves on it is model/modelingoption/stochastic_reserve.py. Neither of
+them, nor model/basic/deterministic.py, is changed: this module builds the reserve model and adds the large loads on top.
 Formulation of the large-load part: docs/nyiso_storage_planning_largeload.tex.
 
 What the large-load switch does, per scenario and hour:
@@ -37,13 +37,13 @@ import time
 import numpy as np
 import pandas as pd
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 sys.path.insert(0, ROOT)
-from model.deterministic import solve  # noqa: E402
-from model.largeload_inputs import build_largeload_inputs  # noqa: E402
-from model.reserve_inputs import build_reserve_inputs  # noqa: E402
-from model import stochastic as base  # noqa: E402
-from model import stochastic_reserve as sr  # noqa: E402
+from model.basic.deterministic import solve  # noqa: E402
+from model.modelingoption.largeload_inputs import build_largeload_inputs  # noqa: E402
+from model.modelingoption.reserve_inputs import build_reserve_inputs  # noqa: E402
+from model.basic import stochastic as base  # noqa: E402
+from model.modelingoption import stochastic_reserve as sr  # noqa: E402
 
 LARGELOAD_DEFAULTS = dict(
     sr.RESERVE_DEFAULTS,                   # includes reserves=True and mip_gap=1e-4
@@ -182,7 +182,7 @@ def report(Xs, LLs, Rs, scen, sol, info, cfg, out_dir, vss=None, timing=None):
     if timing:
         out("\ntime (s): " + ", ".join(f"{k} {x:,.0f}" for k, x in timing.items()))
 
-    text = "\n".join(lines) + "\n\n" + "=" * 100 + "\nfirm part, in the layout of model/stochastic_reserve.py. Here demand and unserved demand are net of the " \
+    text = "\n".join(lines) + "\n\n" + "=" * 100 + "\nfirm part, in the layout of model/modelingoption/stochastic_reserve.py. Here demand and unserved demand are net of the " \
         "flexible load that was reduced,\nand the objectives leave out its cost.\n" + "=" * 100 + "\n" + inner_text
     print(text)
     with open(os.path.join(out_dir, "summary.txt"), "w") as fh:
@@ -233,7 +233,7 @@ def run(cfg):
     timing["total before writing results"] = time.time() - t0
     report(Xs, LLs, Rs, scen, sol, info, cfg, out_dir, vss, timing)
     try:
-        from model.plot_siting import plot_siting
+        from model.basic.plot_siting import plot_siting
         print("map:", plot_siting(out_dir))
     except Exception as exc:
         print(f"[plot_siting] skipped: {exc!r}")

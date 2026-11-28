@@ -1,18 +1,18 @@
 """
 cases.py -- run a set of named cases of the stochastic model one after the other and save one comparison.
 
-    python -m model.cases re                 # renewable build: firm_2030 (REData RE_2030) vs clcpa_2030 (RE_2030_CLCPA)
-    python -m model.cases voll               # value of lost load 10k ... 150k $/MWh, without the storage target
-    python -m model.cases re --horizon 2030-01-15 28      # quick test on four weeks
-    python -m model.cases re --solver highs --horizon 2030-01-20 3
+    python -m model.basic.cases re                 # renewable build: firm_2030 (REData RE_2030) vs clcpa_2030 (RE_2030_CLCPA)
+    python -m model.basic.cases voll               # value of lost load 10k ... 150k $/MWh, without the storage target
+    python -m model.basic.cases re --horizon 2030-01-15 28      # quick test on four weeks
+    python -m model.basic.cases re --solver highs --horizon 2030-01-20 3
 
-From Python / Spyder, with your own cases ({name: changes to model.config.DEFAULTS}):
+From Python / Spyder, with your own cases ({name: changes to model.basic.config.DEFAULTS}):
 
-    from model.cases import run_cases, CASE_SETS
+    from model.basic.cases import run_cases, CASE_SETS
     table, zones, out_dir = run_cases(CASE_SETS["re"], name="re")
     table, zones, out_dir = run_cases({"S4 twice as likely": dict(probabilities={"S1": .45, "S2": .15, "S3": .20, "S4": .20})}, name="prob")
 
-Every case is a full run of model/stochastic.py with its own results folder. The comparison goes to
+Every case is a full run of model/basic/stochastic.py with its own results folder. The comparison goes to
 results/CASES_<name>_<time>/ (git-ignored):
     summary.csv        one row per case: storage built, costs, EUE in total and by scenario, curtailment, VSS, time
     storage_by_zone.csv  new storage power and energy per zone for every case, next to the existing batteries and the
@@ -31,10 +31,10 @@ import time
 import numpy as np
 import pandas as pd
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 sys.path.insert(0, ROOT)
-from model.config import DEFAULTS  # noqa: E402
-from model.stochastic import run  # noqa: E402
+from model.basic.config import DEFAULTS  # noqa: E402
+from model.basic.stochastic import run  # noqa: E402
 
 # A tighter gap than DEFAULTS: when little storage is built, a 0.5 % gap accepts investments that cost more than
 # building nothing (the investment is small against the 2 B$/yr operating cost).
@@ -57,7 +57,7 @@ CASE_SETS = {
 def queue_by_zone(zones):
     """Storage projects of the interconnection queue by zone (MW, MWh, number). The two STRP-selected projects are left
     out because the model already has them as existing storage. Projects without a duration have no MWh."""
-    path = os.path.join(ROOT, "data_v3", "csv", "ESSData_v3__ESS_planned.csv")
+    path = os.path.join(ROOT, "data_raw", "data_v3", "csv", "ESSData_v3__ESS_planned.csv")
     if not os.path.exists(path):
         return None
     q = pd.read_csv(path)
@@ -153,7 +153,7 @@ def run_cases(cases, name="cases", common=None):
         with open(os.path.join(out, "summary.txt"), "w") as fh:
             fh.write(_text(table, zones) + "\n")
     try:
-        from model.plot_siting import plot_compare
+        from model.basic.plot_siting import plot_compare
         plot_compare(dirs, os.path.join(out, "siting_compare.png"), titles=list(cases))
     except Exception as exc:
         print(f"[plot_compare] skipped: {exc!r}")
