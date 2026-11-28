@@ -33,6 +33,8 @@ Figures of a case set
   cases_investment    one panel per case: new power and energy by zone (same two bars as on the map).
   cases_kpi           one panel per number, one bar per case: cost, storage built, unserved energy, oil, curtailment, ...
   cases_kpi.csv       the table behind it.
+  cases_investment_maps, cases_congestion_maps    the zone map / congestion map of every case on one sheet.
+  by_case/<nn>_<case>/                            all figures and decision_variables.xlsx of every case, copied from its run folder.
 
 How the series are built
   nuclear, gas, oil, other   primary output by fuel class; oil = oil units + the oil output of dual-fuel units
@@ -839,7 +841,54 @@ def plot_cases(cases_dir, out=None, each=True):
                     files += plot_all(run)
                 except Exception as err:                    # one unreadable case must not stop the others
                     print(f"  figures of {os.path.basename(run)} skipped: {err}")
+    files += collect_case_figures(t, out)
     return [f for f in files if f]
+
+
+def collect_case_figures(t, out):
+    """Copy the figures of every case into <cases>/figures/by_case/<nn>_<case>/ and put the maps of all cases on one sheet each,
+    so the case-set folder is the only place to look. Uses the figures already drawn in the run folders."""
+    import re
+    import shutil
+    import matplotlib.image as mpimg
+    made, sheets = [], {"investment_map": [], "congestion_map": []}
+    for k, (case, run) in enumerate(zip(t.case, t.run_dir), 1):
+        src = os.path.join(str(run), "figures")
+        if not os.path.isdir(src):
+            continue
+        dst = os.path.join(out, "by_case", f"{k:02d}_" + re.sub(r"[^A-Za-z0-9]+", "_", str(case)).strip("_"))
+        os.makedirs(dst, exist_ok=True)
+        for f in sorted(os.listdir(src)):
+            shutil.copy2(os.path.join(src, f), os.path.join(dst, f))
+        wb = os.path.join(str(run), "decision_variables.xlsx")
+        if os.path.exists(wb):
+            shutil.copy2(wb, os.path.join(dst, "decision_variables.xlsx"))
+        for name in sheets:
+            p = os.path.join(src, name + ".png")
+            if os.path.exists(p):
+                sheets[name].append((str(case), p))
+    for name, items in sheets.items():
+        if not items:
+            continue
+        ncol = min(2 if name == "congestion_map" else 3, len(items)); nrow = int(np.ceil(len(items) / ncol))
+        h, w = mpimg.imread(items[0][1]).shape[:2]
+        cw = 7.2 if name == "investment_map" else 10.5
+        fig, axes = plt.subplots(nrow, ncol, figsize=(cw * ncol, (cw * h / w + 0.35) * nrow), facecolor=SURFACE, squeeze=False)
+        fig.subplots_adjust(left=0.005, right=0.995, top=0.995, bottom=0.005, wspace=0.01, hspace=0.06)
+        for a, (case, p) in zip(axes.flat, items):
+            a.imshow(mpimg.imread(p)); a.set_title(case, loc="left", fontsize=12, color=INK, fontweight="bold", pad=3)
+        for a in axes.flat:
+            a.axis("off")
+        made.append(_save_dpi(fig, out, "cases_" + name + "s", 130))
+    return made
+
+
+def _save_dpi(fig, out, name, dpi):
+    os.makedirs(out, exist_ok=True)
+    p = os.path.join(out, name + ".png")
+    fig.savefig(p, dpi=dpi, facecolor=SURFACE); fig.savefig(os.path.join(out, name + ".pdf"), dpi=200, facecolor=SURFACE)
+    plt.close(fig)
+    return p
 
 
 # ================================================================================================================
