@@ -8,8 +8,8 @@ file is needed.
 | new file | what |
 |---|---|
 | `docs/nyiso_storage_planning_reliability.tex` / `.pdf` | formulation |
-| `model/stochastic_reliability.py` | the model: `stochastic_outage.py` plus the limit |
-| `model/cases_reliability.py` | case sets |
+| `model/modelingoption/stochastic_reliability.py` | the model: `stochastic_outage.py` plus the limit |
+| `model/modelingoption/cases_reliability.py` | case sets |
 
 ## The limit
 
@@ -38,25 +38,25 @@ run is the plain base model with the limit. Switch them on as needed.
 ## Run
 
 ```bash
-python -m model.stochastic_reliability                                   # each scenario <= 50 % of the no-limit run, no target
-python -m model.stochastic_reliability --by expected
-python -m model.stochastic_reliability --by zone --kind percent --value 0.002
-python -m model.stochastic_reliability --by scenario --kind mwh --value 1000
-python -m model.stochastic_reliability --goal data                       # with the 3 GW target
-python -m model.stochastic_reliability --reserves --outage --large-load 0.25 --flexible-price 1000
-python -m model.stochastic_reliability --horizon 2030-01-26 7 --solver highs     # one-week test
-python -m model.cases_reliability reliability    # no limit / by scenario / expected / by zone / with the target (5 cases)
-python -m model.cases_reliability levels         # expected <= 75 / 50 / 25 / 10 % of the no-limit run (4 cases)
-python -m model.cases_reliability zone           # each zone <= 0.002 / 0.001 / 0.0005 / 0.0001 % of its demand (4 cases)
-python -m model.cases_reliability switches       # the limit with reserves, cold outage and 25 % large load (4 cases)
+python -m model.modelingoption.stochastic_reliability                                   # each scenario <= 50 % of the no-limit run, no target
+python -m model.modelingoption.stochastic_reliability --by expected
+python -m model.modelingoption.stochastic_reliability --by zone --kind percent --value 0.002
+python -m model.modelingoption.stochastic_reliability --by scenario --kind mwh --value 1000
+python -m model.modelingoption.stochastic_reliability --goal data                       # with the 3 GW target
+python -m model.modelingoption.stochastic_reliability --reserves --outage --large-load 0.25 --flexible-price 1000
+python -m model.modelingoption.stochastic_reliability --horizon 2030-01-26 7 --solver highs     # one-week test
+python -m model.modelingoption.cases_reliability reliability    # no limit / by scenario / expected / by zone / with the target (5 cases)
+python -m model.modelingoption.cases_reliability levels         # expected <= 75 / 50 / 25 / 10 % of the no-limit run (4 cases)
+python -m model.modelingoption.cases_reliability zone           # each zone <= 0.002 / 0.001 / 0.0005 / 0.0001 % of its demand (4 cases)
+python -m model.modelingoption.cases_reliability switches       # the limit with reserves, cold outage and 25 % large load (4 cases)
 ```
 
 ```python
-from model.stochastic_reliability import RELIABILITY_DEFAULTS, run
+from model.modelingoption.stochastic_reliability import RELIABILITY_DEFAULTS, run
 Xs, sol, info, out_dir = run(dict(RELIABILITY_DEFAULTS))                                  # Cihang's experiment, full year
 Xs, sol, info, out_dir = run(dict(RELIABILITY_DEFAULTS, reliability_by="zone", reliability_kind="percent", reliability_value=0.001))
 
-from model.cases_reliability import run_cases_reliability, CASE_SETS_RELIABILITY
+from model.modelingoption.cases_reliability import run_cases_reliability, CASE_SETS_RELIABILITY
 table, zones, out_dir = run_cases_reliability(CASE_SETS_RELIABILITY["levels"], name="levels")
 ```
 
@@ -94,5 +94,5 @@ as a fraction of the model's own zonal result is not recommended; use `percent` 
   167,520,195.89 $, EUE 1,154.88 MWh, caps S2 2,346.8 and S4 8,028.6 MWh. Both codes give these numbers.
 - Note the one difference on short horizons: this module scales the operating cost of a partial horizon to a year
   (x 8760 / hours), like the other models of the repository; Cihang's package does not. On the full year they are the same.
-- `python -m model.cases_reliability reliability --horizon 2030-01-28 2 --solver highs`: five cases run, files written.
+- `python -m model.modelingoption.cases_reliability reliability --horizon 2030-01-28 2 --solver highs`: five cases run, files written.
 - Not run here: any full-year case.

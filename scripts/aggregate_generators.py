@@ -27,7 +27,7 @@ import numpy as np
 import pandas as pd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, ".."))
+sys.path.insert(0, HERE)
 from load_data import load_all, fleet_2030, ZONES  # noqa: E402
 
 OIL_FUELS = ("FO2", "FO6", "KER")
@@ -103,7 +103,7 @@ def aggregate(fleet, max_blocks=3, min_units=2, min_spread=5.0, min_block_mw=50.
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--data", default=os.path.join(HERE, "..", "data_v3"))
+    ap.add_argument("--data", default=os.path.join(HERE, "..", "data_raw", "data_v3"))
     ap.add_argument("--max-blocks", type=int, default=3, help="maximum cost blocks per zone x type x fuel group")
     ap.add_argument("--min-units-per-block", type=int, default=2)
     ap.add_argument("--min-cost-spread", type=float, default=5.0, help="split a group only if max-min cost_c1 >= this ($/MWh)")

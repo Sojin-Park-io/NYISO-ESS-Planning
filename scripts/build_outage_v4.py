@@ -4,7 +4,7 @@ build_outage_v4.py -- write data_v4/Outage_v4.xlsx: the inputs of the cold-weath
     python scripts/build_outage_v4.py
 
 Outage_v4.xlsx holds everything the extension adds to the optimisation. The other data_v4 workbooks are not changed.
-The model that reads it is model/stochastic_outage.py (formulation: docs/nyiso_storage_planning_outage.tex).
+The model that reads it is model/modelingoption/stochastic_outage.py (formulation: docs/nyiso_storage_planning_outage.tex).
 
     FOR             forced outage rate in % by temperature and unit type (as published)
     Increment       the same table minus its value at the reference temperature: the cold-weather increment used by the model
@@ -90,8 +90,8 @@ def main():
     base = b21.reindex(ts.map(lambda t: t.replace(year=2021))); base.index = ts
     assert base.notna().all().all()
 
-    sc = pd.read_csv(os.path.join(ROOT, "data_v3", "csv", "DemData_v3__WinterScenarios.csv")).set_index("scenario")
-    shp = pd.read_csv(os.path.join(ROOT, "data_v3", "csv", "DemData_v3__EventShapes.csv"))
+    sc = pd.read_csv(os.path.join(ROOT, "data_raw", "data_v3", "csv", "DemData_v3__WinterScenarios.csv")).set_index("scenario")
+    shp = pd.read_csv(os.path.join(ROOT, "data_raw", "data_v3", "csv", "DemData_v3__EventShapes.csv"))
     nyca0 = pd.read_excel(os.path.join(ROOT, "data_v4", "DemData_v4.xlsx"), sheet_name="Demand_S1")
     n0 = pd.Series(nyca0[ZONES].sum(axis=1).values, index=pd.to_datetime(nyca0.timestamp))
     peak_day = n0[n0.index.month <= 2].idxmax().normalize()          # baseline winter peak day (2030-01-29)
@@ -144,7 +144,7 @@ def main():
         ("Parameters", "scope, method, reference temperature", "modelling choices", "see the meaning column", "choice"),
     ], columns=["sheet", "content", "original_source", "how_built", "status"])
     readme = pd.DataFrame({"Outage_v4": [
-        "Inputs of the cold-weather generator outage extension (model/stochastic_outage.py).",
+        "Inputs of the cold-weather generator outage extension (model/modelingoption/stochastic_outage.py).",
         "Formulation: docs/nyiso_storage_planning_outage.tex. Written by scripts/build_outage_v4.py; do not edit by hand.",
         "The other data_v4 workbooks are unchanged.",
         "",

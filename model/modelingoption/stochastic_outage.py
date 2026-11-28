@@ -1,14 +1,14 @@
 """
 stochastic_outage.py -- the stochastic storage planning model with all three extensions as switches.
 
-    python -m model.stochastic_outage                                # cold outage on (event windows), reserves on
-    python -m model.stochastic_outage --outage-scope winter          # increment in every winter hour, S1 included
-    python -m model.stochastic_outage --no-outage                    # = model.stochastic_largeload
-    python -m model.stochastic_outage --large-load 0.25 --flexible-price 1000
-    python -m model.stochastic_outage --no-reserves --no-goal --voll 50000 --re-sheet RE_2030_CLCPA
-    python -m model.stochastic_outage --vss --horizon 2030-01-15 28
+    python -m model.modelingoption.stochastic_outage                                # cold outage on (event windows), reserves on
+    python -m model.modelingoption.stochastic_outage --outage-scope winter          # increment in every winter hour, S1 included
+    python -m model.modelingoption.stochastic_outage --no-outage                    # = model.modelingoption.stochastic_largeload
+    python -m model.modelingoption.stochastic_outage --large-load 0.25 --flexible-price 1000
+    python -m model.modelingoption.stochastic_outage --no-reserves --no-goal --voll 50000 --re-sheet RE_2030_CLCPA
+    python -m model.modelingoption.stochastic_outage --vss --horizon 2030-01-15 28
 
-Switches (settings in OUTAGE_DEFAULTS; everything of model.config.DEFAULTS can be set too):
+Switches (settings in OUTAGE_DEFAULTS; everything of model.basic.config.DEFAULTS can be set too):
 
     cold_outage        True / False     cold-weather generator outages (data_v4/Outage_v4.xlsx)
     cold_outage_scope  "event"          only inside the cold-event windows of S2, S3, S4;  "winter" = all of Dec-Feb, every scenario
@@ -17,8 +17,8 @@ Switches (settings in OUTAGE_DEFAULTS; everything of model.config.DEFAULTS can b
     large_load_share   0 ... 1          share of the requested large loads (data_v4/LargeLoad_v4.xlsx)
     re_sheet           RE_2030 / RE_2030_CLCPA,   voll_usd_per_mwh,   goal_statewide_mw   as in the base model
 
-With every switch off this is model/stochastic.py. The existing modules are not changed: this one builds the model of
-model/stochastic_largeload.py on generator capabilities that are derated for the cold.
+With every switch off this is model/basic/stochastic.py. The existing modules are not changed: this one builds the model of
+model/modelingoption/stochastic_largeload.py on generator capabilities that are derated for the cold.
 Formulation of the outage part: docs/nyiso_storage_planning_outage.tex.
 
 What the outage switch does: in the hours it applies, the capability of every thermal and nuclear generator is
@@ -39,12 +39,12 @@ import time
 import numpy as np
 import pandas as pd
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 sys.path.insert(0, ROOT)
-from model.deterministic import solve  # noqa: E402
-from model.outage_inputs import build_outage_inputs  # noqa: E402
-from model import stochastic as base  # noqa: E402
-from model import stochastic_largeload as ll  # noqa: E402
+from model.basic.deterministic import solve  # noqa: E402
+from model.modelingoption.outage_inputs import build_outage_inputs  # noqa: E402
+from model.basic import stochastic as base  # noqa: E402
+from model.modelingoption import stochastic_largeload as ll  # noqa: E402
 
 OUTAGE_DEFAULTS = dict(
     ll.LARGELOAD_DEFAULTS,                 # reserves=True, large_load_share=0, mip_gap=1e-4, ...
@@ -57,7 +57,7 @@ UPSTATE = list("ABCDE")
 
 
 def build_all_inputs(cfg, scen):
-    """Inputs of model.stochastic_largeload, with the generator capabilities derated when the outage switch is on."""
+    """Inputs of model.modelingoption.stochastic_largeload, with the generator capabilities derated when the outage switch is on."""
     Xs, LLs, Rs = ll.build_all_inputs(cfg, scen)
     Os = {s: None for s in Xs}
     if cfg["cold_outage"]:
@@ -107,7 +107,7 @@ def report(Xs, LLs, Rs, Os, scen, sol, info, cfg, out_dir, vss=None, timing=None
     else:
         out("cold-weather outages: off")
 
-    text = "\n".join(lines) + "\n\n" + "#" * 100 + "\nreport of model/stochastic_largeload.py for the same run (its totals already include the effect of the outages)\n" \
+    text = "\n".join(lines) + "\n\n" + "#" * 100 + "\nreport of model/modelingoption/stochastic_largeload.py for the same run (its totals already include the effect of the outages)\n" \
         + "#" * 100 + "\n" + inner
     print(text)
     with open(os.path.join(out_dir, "summary.txt"), "w") as fh:
@@ -151,7 +151,7 @@ def run(cfg):
     timing["total before writing results"] = time.time() - t0
     report(Xs, LLs, Rs, Os, scen, sol, info, cfg, out_dir, vss, timing)
     try:
-        from model.plot_siting import plot_siting
+        from model.basic.plot_siting import plot_siting
         print("map:", plot_siting(out_dir))
     except Exception as exc:
         print(f"[plot_siting] skipped: {exc!r}")

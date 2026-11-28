@@ -12,6 +12,11 @@ gets the same files in <run>/data/, whatever model produced it:
                              battery and pumped-storage charge / discharge / state of charge, net import
     kpi.csv                  one row per scenario and one for the expectation: the numbers worth comparing
     kpi.json                 the same, plus the totals of the run
+    variables_<S>.npz        EVERY decision variable of scenario S exactly as solved, as arrays (numpy.load); the first-stage
+                             variables are in variables_first_stage.npz. Names and shapes: sheet "variables" of the workbook
+and in the run folder itself
+    decision_variables.xlsx  the decision variables in readable form: first stage by zone, numbers per scenario, yearly
+                             totals of the operating variables by zone / generator / line, and the list of all variables
 
 model/plot_results.py reads these files. Old result folders without <run>/data/ still work: the figures then fall back
 to the files the models wrote before (zone_hourly, gen_hourly).
@@ -107,6 +112,95 @@ def scenario_kpi(X, sol, s, prob, d):
     return k
 
 
+VAR_DOC = {   # name: (indexed by, unit, meaning). Variables not listed here are still saved and listed as "see the model file".
+    "v": ("zone", "0/1", "new storage is built in the zone"), "xP": ("zone", "MW", "new storage power"), "xE": ("zone", "MWh", "new storage energy"),
+    "p": ("generator x hour", "MW", "output on the primary fuel"), "po": ("dual-fuel generator x hour", "MW", "output on oil"),
+    "w": ("zone x hour", "MW", "renewables used (available minus curtailed)"), "shed": ("zone x hour", "MW", "unserved demand (incl. flexible load reduced)"),
+    "uf": ("zone x hour", "MW", "flexible large load reduced (part of shed)"), "f": ("line x hour", "MW", "flow from -> to"),
+    "ch": ("zone x hour", "MW", "battery charging (existing + new)"), "dis": ("zone x hour", "MW", "battery discharging"), "e": ("zone x hour", "MWh", "battery state of charge"),
+    "chp": ("pumped-storage zone x hour", "MW", "pumping"), "disp": ("pumped-storage zone x hour", "MW", "pumped-storage generation"),
+    "ep": ("pumped-storage zone x hour", "MWh", "pumped-storage state of charge"),
+    "rgo": ("generator x hour", "MW", "reserve from online generators"), "roc": ("generator x hour", "MW", "reserve from offline quick-start generators"),
+    "rs": ("zone x hour", "MW", "reserve from batteries"), "rh": ("pumped-storage zone x hour", "MW", "reserve from pumped storage"),
+    "sh": ("reserve area x price step x hour", "MW", "reserve shortage"),
+}
+
+
+def write_variables(Xs, scen, sol, out):
+    """All decision variables as arrays: variables_first_stage.npz and variables_<S>.npz. Returns the table that lists them."""
+    first = {k: np.asarray(v) for k, v in sol.items() if "|" not in k and isinstance(v, np.ndarray)}
+    np.savez_compressed(os.path.join(out, "variables_first_stage.npz"), **first)
+    rows = [dict(variable=k, stage="first", file="data/variables_first_stage.npz", shape=str(v.shape), indexed_by=VAR_DOC.get(k, ("see the model file",) * 3)[0],
+                 unit=VAR_DOC.get(k, ("",) * 3)[1], meaning=VAR_DOC.get(k, ("", "", "see the model file"))[2]) for k, v in first.items()]
+    seen = set()
+    for s, _, _ in scen:
+        arr = {k.split("|")[0]: np.asarray(v, dtype=np.float32) for k, v in sol.items() if k.endswith(f"|{s}") and isinstance(v, np.ndarray)}
+        np.savez_compressed(os.path.join(out, f"variables_{s}.npz"), **arr)
+        for k, v in arr.items():
+            if k not in seen:
+                seen.add(k); d = VAR_DOC.get(k, ("see the model file", "", "see the model file"))
+                rows.append(dict(variable=k, stage="second (one array per scenario)", file="data/variables_<S>.npz", shape=str(v.shape), indexed_by=d[0], unit=d[1], meaning=d[2]))
+    return pd.DataFrame(rows)
+
+
+def write_workbook(Xs, scen, sol, inv, kpi, var_table, out_dir):
+    """<run>/decision_variables.xlsx (and the same sheets as csv in data/)."""
+    X0 = Xs[scen[0][0]]; Zn = X0.zones
+    zrows, grows, lrows = [], [], []
+    for s, _, prob in scen:
+        X = Xs[s]; hs = X.hours_scale; g = lambda k: sol[f"{k}|{s}"]                # noqa: E731
+        zp = np.where(X.ps_p > 0)[0]; gd = np.where(X.dual)[0]
+        uf = sol[f"uf|{s}"] if f"uf|{s}" in sol else np.zeros_like(g("shed"))
+        rs = sol[f"rs|{s}"] if f"rs|{s}" in sol else None
+        psd = np.zeros_like(g("ch")); psc = np.zeros_like(g("ch"))
+        if len(zp):
+            psd[zp] = g("disp"); psc[zp] = g("chp")
+        for k, z in enumerate(Zn):
+            r = dict(scenario=s, probability=prob, zone=z, new_power_mw=float(sol["xP"][k]), new_energy_mwh=float(sol["xE"][k]),
+                     demand_gwh=X.demand[k].sum() * hs / 1e3, unserved_mwh=g("shed")[k].sum() * hs, unserved_hours=int((g("shed")[k] > 1e-3).sum()),
+                     unserved_max_mw=float(g("shed")[k].max()), flexible_reduced_mwh=uf[k].sum() * hs,
+                     thermal_gwh=(g("p")[X.gen_zone == k].sum() + (g("po")[X.gen_zone[gd] == k].sum() if len(gd) else 0.0)) * hs / 1e3,
+                     renewables_used_gwh=g("w")[k].sum() * hs / 1e3, renewables_curtailed_gwh=(X.re_avail[k] - g("w")[k]).sum() * hs / 1e3,
+                     battery_charge_gwh=g("ch")[k].sum() * hs / 1e3, battery_discharge_gwh=g("dis")[k].sum() * hs / 1e3,
+                     battery_max_discharge_mw=float(g("dis")[k].max()), battery_max_soc_mwh=float(g("e")[k].max()),
+                     pumped_charge_gwh=psc[k].sum() * hs / 1e3, pumped_discharge_gwh=psd[k].sum() * hs / 1e3)
+            if rs is not None:
+                r["battery_reserve_mean_mw"] = float(rs[k].mean())
+            zrows.append(r)
+        po_full = np.zeros_like(g("p"))
+        if len(gd):
+            po_full[gd] = g("po")
+        cap = X.pmax.sum(1)
+        for i, gid in enumerate(X.gen.gen_id.values):
+            grows.append(dict(scenario=s, gen_id=gid, zone=Zn[X.gen_zone[i]], fuel_class=X.gen.fuel_class.values[i], max_capability_mw=float(X.pmax[i].max()),
+                              primary_gwh=g("p")[i].sum() * hs / 1e3, oil_gwh=po_full[i].sum() * hs / 1e3,
+                              capacity_factor=float((g("p")[i].sum() + po_full[i].sum()) / cap[i]) if cap[i] > 0 else 0.0,
+                              max_output_mw=float((g("p")[i] + po_full[i]).max())))
+        f = g("f")
+        ids = X.lines.iloc[:, 0].values
+        for i in range(len(X.lines)):
+            lrows.append(dict(scenario=s, line=ids[i], from_zone=Zn[X.line_from[i]], to_zone=Zn[X.line_to[i]],
+                              forward_gwh=np.maximum(f[i], 0).sum() * hs / 1e3, reverse_gwh=np.maximum(-f[i], 0).sum() * hs / 1e3,
+                              max_forward_mw=float(f[i].max()), max_reverse_mw=float(-f[i].min()),
+                              hours_at_limit=int(((f[i] > X.f_fwd[i] - 1.0) | (f[i] < -X.f_rev[i] + 1.0)).sum())))
+    sheets = {"first_stage": inv, "scenarios_kpi": kpi.round(4), "zones_by_scenario": pd.DataFrame(zrows).round(3),
+              "generators_by_scenario": pd.DataFrame(grows).round(3), "lines_by_scenario": pd.DataFrame(lrows).round(3), "variables": var_table}
+    readme = pd.DataFrame({"sheet": ["first_stage", "scenarios_kpi", "zones_by_scenario", "generators_by_scenario", "lines_by_scenario", "variables", "", "hourly values"],
+                           "content": ["investment decision by zone: built, power, energy, duration, cost",
+                                       "numbers per scenario and in expectation (per year)",
+                                       "operating variables by zone and scenario, summed over the year (energy) or their maximum",
+                                       "output of every generator by scenario", "flow on every line by scenario",
+                                       "every decision variable of the model: name, shape, unit, and the file that holds its hourly values", "",
+                                       "data/dispatch_<S>.csv.gz (NYCA), data/zones_<S>.csv.gz (by zone), data/variables_<S>.npz (every variable, numpy.load)"]})
+    for name, df in sheets.items():
+        df.to_csv(os.path.join(out_dir, "data", f"dv_{name}.csv"), index=False)
+    with pd.ExcelWriter(os.path.join(out_dir, "decision_variables.xlsx")) as xw:
+        readme.to_excel(xw, sheet_name="README", index=False)
+        for name, df in sheets.items():
+            df.to_excel(xw, sheet_name=name, index=False)
+    return os.path.join(out_dir, "decision_variables.xlsx")
+
+
 def export_run(Xs, scen, sol, cfg, out_dir, objective=None):
     """Write <out_dir>/data/. Xs = {scenario: ModelInputs}, scen = [(id, label, probability)], sol with keys '<var>|<id>'."""
     out = os.path.join(out_dir, "data"); os.makedirs(out, exist_ok=True)
@@ -140,4 +234,5 @@ def export_run(Xs, scen, sol, cfg, out_dir, objective=None):
                  scenarios=[dict(scenario=s, label=lab, probability=p) for s, lab, p in scen])
     with open(os.path.join(out, "kpi.json"), "w") as fh:
         json.dump(dict(run=total, scenarios=kpi.round(4).to_dict("records")), fh, indent=1, default=str)
+    write_workbook(Xs, scen, sol, inv, kpi, write_variables(Xs, scen, sol, out), out_dir)
     return out

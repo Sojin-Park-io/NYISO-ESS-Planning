@@ -1,10 +1,10 @@
 """
 largeload_inputs.py -- turn data_v4/LargeLoad_v4.xlsx into the arrays of the high-load cases.
 
-    from model.largeload_inputs import build_largeload_inputs
-    LL = build_largeload_inputs(cfg, X)       # X = model.inputs.build_inputs(cfg) of the same horizon
+    from model.modelingoption.largeload_inputs import build_largeload_inputs
+    LL = build_largeload_inputs(cfg, X)       # X = model.basic.inputs.build_inputs(cfg) of the same horizon
 
-LargeLoad_v4.xlsx is written by scripts/build_largeload_v4.py. DemData_v4 (the baseline demand) is read by model/inputs.py as before.
+LargeLoad_v4.xlsx is written by scripts/build_largeload_v4.py. DemData_v4 (the baseline demand) is read by model/basic/inputs.py as before.
 """
 import functools
 import os
@@ -13,7 +13,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from model.inputs import _data_dir
+from model.basic.inputs import _data_dir
 
 
 @dataclass

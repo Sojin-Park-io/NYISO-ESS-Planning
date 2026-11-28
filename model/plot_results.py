@@ -8,7 +8,7 @@ plot_results.py -- figures of a model run, or of a set of cases. One command for
     from model.plot_results import plot_all
     plot_all(out_dir)            # out_dir as returned by run(...) or run_cases(...) of any of the models
 
-Input: the standard files every model writes to <run>/data/ (model/export.py): investment.csv, dispatch_<S>.csv.gz,
+Input: the standard files every model writes to <run>/data/ (model/basic/export.py): investment.csv, dispatch_<S>.csv.gz,
 zones_<S>.csv.gz, kpi.csv. Result folders made before export.py existed still work: the series are then rebuilt from
 zone_hourly / gen_hourly (pumped storage as the rest of the NYCA balance), and only the main numbers are available.
 
@@ -51,7 +51,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.patches import Patch, Rectangle  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
 
-from model import plot_siting as ps  # noqa: E402
+from model.basic import plot_siting as ps  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
@@ -92,7 +92,7 @@ def _scenarios(run_dir, meta):
 
 
 def _legacy_frames(run_dir, suffix, cls):
-    """Dispatch and zonal unserved demand from the files written before model/export.py existed."""
+    """Dispatch and zonal unserved demand from the files written before model/basic/export.py existed."""
     zh = _read(run_dir, f"zone_hourly{suffix}.csv.gz"); gh = _read(run_dir, f"gen_hourly{suffix}.csv.gz")
     if zh is None or gh is None:
         raise FileNotFoundError(f"{run_dir}: neither data/dispatch_*.csv.gz nor zone_hourly{suffix}.csv.gz / gen_hourly{suffix}.csv.gz found")
@@ -123,7 +123,7 @@ def _legacy_frames(run_dir, suffix, cls):
 
 
 def load_run(run_dir):
-    """Everything the figures need, from <run>/data/ (model/export.py) or, for older folders, from the earlier files."""
+    """Everything the figures need, from <run>/data/ (model/basic/export.py) or, for older folders, from the earlier files."""
     sit = pd.read_csv(os.path.join(run_dir, "siting.csv"))
     meta = {}
     if os.path.exists(os.path.join(run_dir, "run.json")):

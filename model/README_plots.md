@@ -5,7 +5,7 @@ same files at the end of a run, and one command draws the same figures from them
 
 ## 1. What every run saves: `<run>/data/`
 
-Written by `model/export.py`, called from the report of `deterministic.py` and `stochastic.py` (all extensions go
+Written by `model/basic/export.py`, called from the report of `deterministic.py` and `stochastic.py` (all extensions go
 through `stochastic.report`, so they need no code of their own).
 
 | file | content |

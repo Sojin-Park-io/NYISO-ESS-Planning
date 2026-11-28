@@ -1,15 +1,15 @@
 """
-cases_reserve.py -- run named cases of the model WITH reserves (model/stochastic_reserve.py) and save one comparison.
+cases_reserve.py -- run named cases of the model WITH reserves (model/modelingoption/stochastic_reserve.py) and save one comparison.
 
-    python -m model.cases_reserve reserve        # no reserves vs NYISO demand curves vs reserve shortage at the VOLL
-    python -m model.cases_reserve re             # firm_2030 vs clcpa_2030, with reserves
-    python -m model.cases_reserve reserve --horizon 2030-01-15 28    # quick test
+    python -m model.modelingoption.cases_reserve reserve        # no reserves vs NYISO demand curves vs reserve shortage at the VOLL
+    python -m model.modelingoption.cases_reserve re             # firm_2030 vs clcpa_2030, with reserves
+    python -m model.modelingoption.cases_reserve reserve --horizon 2030-01-15 28    # quick test
 
-    from model.cases_reserve import run_cases_reserve, CASE_SETS_RESERVE
+    from model.modelingoption.cases_reserve import run_cases_reserve, CASE_SETS_RESERVE
     table, zones, out_dir = run_cases_reserve(CASE_SETS_RESERVE["reserve"], name="reserve")
 
-Same outputs as model/cases.py (results/CASES_<name>_<time>/: summary.csv, storage_by_zone.csv, summary.txt,
-siting_compare.png) plus the reserve columns in summary.csv and reserve.txt. model/cases.py is not changed: this module
+Same outputs as model/basic/cases.py (results/CASES_<name>_<time>/: summary.csv, storage_by_zone.csv, summary.txt,
+siting_compare.png) plus the reserve columns in summary.csv and reserve.txt. model/basic/cases.py is not changed: this module
 calls its run_cases with the reserve model as the runner.
 """
 import argparse
@@ -19,10 +19,10 @@ import sys
 
 import pandas as pd
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 sys.path.insert(0, ROOT)
-from model import cases  # noqa: E402
-from model.stochastic_reserve import RESERVE_DEFAULTS, run as run_reserve  # noqa: E402
+from model.basic import cases  # noqa: E402
+from model.modelingoption.stochastic_reserve import RESERVE_DEFAULTS, run as run_reserve  # noqa: E402
 
 NO_GOAL = dict(goal_statewide_mw=None)
 VOLL = 10000.0      # DemData Parameters voll_usd_per_mwh; used as the reserve shortage price in the "at VOLL" cases
@@ -46,7 +46,7 @@ CASE_SETS_RESERVE = {
 
 
 def run_cases_reserve(case_set, name="reserve", common=None):
-    """cases.run_cases with model/stochastic_reserve.py as the model. Returns (summary table, zone table, folder)."""
+    """cases.run_cases with model/modelingoption/stochastic_reserve.py as the model. Returns (summary table, zone table, folder)."""
     keep = cases.run
     cases.run = run_reserve                      # run_cases calls the module-level run for every case
     try:

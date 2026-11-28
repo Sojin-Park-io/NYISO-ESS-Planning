@@ -1,21 +1,21 @@
 """
-cases_outage.py -- run named cases of model/stochastic_outage.py (all extensions as switches) and save one comparison.
+cases_outage.py -- run named cases of model/modelingoption/stochastic_outage.py (all extensions as switches) and save one comparison.
 
-    python -m model.cases_outage outage            # outage off / event windows / whole winter, with and without the 3 GW target
-    python -m model.cases_outage switches          # reserves off/on  x  large load 0/25 %  x  outage off/on  (8 cases)
-    python -m model.cases_outage outage_re         # firm_2030 / clcpa_2030  x  outage off/on
-    python -m model.cases_outage outage_voll       # outage on, no target, value of lost load 10k / 25k / 50k / 75k
-    python -m model.cases_outage outage --horizon 2030-01-15 28      # quick test
+    python -m model.modelingoption.cases_outage outage            # outage off / event windows / whole winter, with and without the 3 GW target
+    python -m model.modelingoption.cases_outage switches          # reserves off/on  x  large load 0/25 %  x  outage off/on  (8 cases)
+    python -m model.modelingoption.cases_outage outage_re         # firm_2030 / clcpa_2030  x  outage off/on
+    python -m model.modelingoption.cases_outage outage_voll       # outage on, no target, value of lost load 10k / 25k / 50k / 75k
+    python -m model.modelingoption.cases_outage outage --horizon 2030-01-15 28      # quick test
 
-    from model.cases_outage import run_cases_outage, CASE_SETS_OUTAGE
+    from model.modelingoption.cases_outage import run_cases_outage, CASE_SETS_OUTAGE
     table, zones, out_dir = run_cases_outage(CASE_SETS_OUTAGE["outage"], name="outage")
 
 A case is a name and the settings that differ from stochastic_outage.OUTAGE_DEFAULTS, so any combination can be compared:
     cold_outage=True/False, cold_outage_scope="event"/"winter", cold_outage_scale,
     reserves=True/False, reserve_price_scale, large_load_share=0/0.25/0.5/1, large_load_flexible_price=None/1000,
     re_sheet="RE_2030"/"RE_2030_CLCPA", voll_usd_per_mwh, goal_statewide_mw="data"/None, probabilities={...}
-Outputs as in model/cases.py (results/CASES_<name>_<time>/) plus the switch columns in summary.csv and switches.txt.
-model/cases.py is not changed: this module calls its run_cases with the model with switches as the runner.
+Outputs as in model/basic/cases.py (results/CASES_<name>_<time>/) plus the switch columns in summary.csv and switches.txt.
+model/basic/cases.py is not changed: this module calls its run_cases with the model with switches as the runner.
 """
 import argparse
 import json
@@ -24,10 +24,10 @@ import sys
 
 import pandas as pd
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 sys.path.insert(0, ROOT)
-from model import cases  # noqa: E402
-from model.stochastic_outage import OUTAGE_DEFAULTS, run as run_outage  # noqa: E402
+from model.basic import cases  # noqa: E402
+from model.modelingoption.stochastic_outage import OUTAGE_DEFAULTS, run as run_outage  # noqa: E402
 
 NO_GOAL = dict(goal_statewide_mw=None)
 OFF, EVENT, WINTER = dict(cold_outage=False), dict(cold_outage=True, cold_outage_scope="event"), dict(cold_outage=True, cold_outage_scope="winter")
@@ -63,7 +63,7 @@ CASE_SETS_OUTAGE = {
 
 
 def run_cases_outage(case_set, name="outage", common=None):
-    """cases.run_cases with model/stochastic_outage.py as the model. Returns (summary table, zone table, folder)."""
+    """cases.run_cases with model/modelingoption/stochastic_outage.py as the model. Returns (summary table, zone table, folder)."""
     keep = cases.run
     cases.run = run_outage                       # run_cases calls the module-level run for every case
     try:

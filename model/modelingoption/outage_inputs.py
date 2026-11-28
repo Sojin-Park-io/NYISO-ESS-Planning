@@ -1,7 +1,7 @@
 """
 outage_inputs.py -- turn data_v4/Outage_v4.xlsx into the cold-weather derating of the generators.
 
-    from model.outage_inputs import build_outage_inputs
+    from model.modelingoption.outage_inputs import build_outage_inputs
     O = build_outage_inputs(cfg, X, "S4")      # X = inputs of scenario S4 on the horizon of the run
 
 Outage_v4.xlsx is written by scripts/build_outage_v4.py.
@@ -13,7 +13,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from model.inputs import _data_dir
+from model.basic.inputs import _data_dir
 
 
 @dataclass

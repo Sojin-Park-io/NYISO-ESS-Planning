@@ -1,6 +1,6 @@
 # Source register
 
-Every number in `data_v3/` comes from one of the sources below. For each one this file says
+Every number in `data_raw/data_v3/` comes from one of the sources below. For each one this file says
 whether the original file is in this repository or only linked, where it came from, and which
 sheets and columns use it.
 
@@ -17,7 +17,7 @@ Accessed dates are when the file was retrieved for this project.
 
 | ID | File in repo | Original location | Version / accessed | Licence | Used by |
 |---|---|---|---|---|---|
-| S01 | `nyiso/2026-Gold-Book-Public.pdf` | NYISO, *2026 Load & Capacity Data Report (Gold Book)*, Apr 2026. Landing page: https://www.nyiso.com/load-capacity-data-report-gold-book- | Apr 2026 edition; accessed 2026-11-18 | NYISO public document (© NYISO, all rights reserved; kept here for team reference) | Parsed by `scripts/parse_gb26*.py` into `data_gb26_parsed/`. GenData (units, capability, retirements, NewGen, NonMarket), DemData (Targets2030, weather, LargeLoad, LargeLoadQueue, SCR), REData (capacity, queue), GoalData (ESS_existing, ESS_planned), NetData (NewLines notes) |
+| S01 | `nyiso/2026-Gold-Book-Public.pdf` | NYISO, *2026 Load & Capacity Data Report (Gold Book)*, Apr 2026. Landing page: https://www.nyiso.com/load-capacity-data-report-gold-book- | Apr 2026 edition; accessed 2026-11-18 | NYISO public document (© NYISO, all rights reserved; kept here for team reference) | Parsed by `scripts/parse_gb26*.py` into `data_raw/data_gb26_parsed/`. GenData (units, capability, retirements, NewGen, NonMarket), DemData (Targets2030, weather, LargeLoad, LargeLoadQueue, SCR), REData (capacity, queue), GoalData (ESS_existing, ESS_planned), NetData (NewLines notes) |
 | S02 | `ext/boyuan276_NYgrid-python/repo/data/thermal/gen_params_2024.xlsx` | https://github.com/boyuan276/NYgrid-python | commit `64b008b` (2024-12-12); accessed 2026-11-17 | MIT (`ext/boyuan276_NYgrid-python/repo/LICENSE`) | GenData `heat_rate_c1/c0` (CEMS regression fits, first choice) |
 | S03 | `.../thermal/gen_params_2018.xlsx` | same repo | same | MIT | GenData heat rate (second choice when S02 has no fit) |
 | S04 | `.../grid/genInfo.csv` | same repo | same | MIT | GenData heat rate (third choice, linear fit) |

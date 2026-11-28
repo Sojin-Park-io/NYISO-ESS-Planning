@@ -1,10 +1,10 @@
 """
 reserve_inputs.py -- turn data_v4/Reserve_v4.xlsx into the arrays of the planning model with operating reserves.
 
-    from model.reserve_inputs import build_reserve_inputs
-    R = build_reserve_inputs(cfg, X)      # X = model.inputs.build_inputs(cfg) of the same scenario and horizon
+    from model.modelingoption.reserve_inputs import build_reserve_inputs
+    R = build_reserve_inputs(cfg, X)      # X = model.basic.inputs.build_inputs(cfg) of the same scenario and horizon
 
-Reserve_v4.xlsx is written by scripts/build_reserve_v4.py. The other data_v4 workbooks are read by model/inputs.py as before.
+Reserve_v4.xlsx is written by scripts/build_reserve_v4.py. The other data_v4 workbooks are read by model/basic/inputs.py as before.
 """
 import functools
 import os
@@ -13,7 +13,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from model.inputs import _data_dir
+from model.basic.inputs import _data_dir
 
 BIG_SHORT = 1.0e5      # MW, upper end of an open-ended demand curve step (larger than any requirement)
 

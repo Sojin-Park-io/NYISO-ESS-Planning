@@ -1,18 +1,18 @@
 """
-cases_reliability.py -- run named cases of model/stochastic_reliability.py (limit on unserved energy) and save one comparison.
+cases_reliability.py -- run named cases of model/modelingoption/stochastic_reliability.py (limit on unserved energy) and save one comparison.
 
-    python -m model.cases_reliability reliability        # no limit / per scenario 50 % / expected 50 % / per zone, base model
-    python -m model.cases_reliability levels             # expected unserved energy <= 75 / 50 / 25 / 10 % of the run without a limit
-    python -m model.cases_reliability zone               # each zone: EUE <= 0.002 / 0.001 / 0.0005 / 0.0001 % of its demand
-    python -m model.cases_reliability switches           # per scenario 50 % with reserves, cold outage and 25 % large load
-    python -m model.cases_reliability reliability --horizon 2030-01-26 7     # quick test
+    python -m model.modelingoption.cases_reliability reliability        # no limit / per scenario 50 % / expected 50 % / per zone, base model
+    python -m model.modelingoption.cases_reliability levels             # expected unserved energy <= 75 / 50 / 25 / 10 % of the run without a limit
+    python -m model.modelingoption.cases_reliability zone               # each zone: EUE <= 0.002 / 0.001 / 0.0005 / 0.0001 % of its demand
+    python -m model.modelingoption.cases_reliability switches           # per scenario 50 % with reserves, cold outage and 25 % large load
+    python -m model.modelingoption.cases_reliability reliability --horizon 2030-01-26 7     # quick test
 
-    from model.cases_reliability import run_cases_reliability, CASE_SETS_RELIABILITY
+    from model.modelingoption.cases_reliability import run_cases_reliability, CASE_SETS_RELIABILITY
     table, zones, out_dir = run_cases_reliability(CASE_SETS_RELIABILITY["levels"], name="levels")
 
 A case is a name and the settings that differ from stochastic_reliability.RELIABILITY_DEFAULTS. In those defaults
 reserves, cold outage, large load and the storage target are OFF; switch them on in the case.
-Outputs as in model/cases.py (results/CASES_<name>_<time>/) plus the reliability columns in summary.csv and reliability.txt.
+Outputs as in model/basic/cases.py (results/CASES_<name>_<time>/) plus the reliability columns in summary.csv and reliability.txt.
 """
 import argparse
 import json
@@ -21,10 +21,10 @@ import sys
 
 import pandas as pd
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 sys.path.insert(0, ROOT)
-from model import cases  # noqa: E402
-from model.stochastic_reliability import RELIABILITY_DEFAULTS, run as run_reliability  # noqa: E402
+from model.basic import cases  # noqa: E402
+from model.modelingoption.stochastic_reliability import RELIABILITY_DEFAULTS, run as run_reliability  # noqa: E402
 
 NONE = dict(reliability_by=None)
 
@@ -58,8 +58,8 @@ CASE_SETS_RELIABILITY = {
 
 
 def run_cases_reliability(case_set, name="reliability", common=None):
-    """cases.run_cases with model/stochastic_reliability.py as the model. Returns (summary table, zone table, folder)."""
-    # cases.run_cases starts every case from model.config.DEFAULTS, where the 3 GW target is on. The cases of this module
+    """cases.run_cases with model/modelingoption/stochastic_reliability.py as the model. Returns (summary table, zone table, folder)."""
+    # cases.run_cases starts every case from model.basic.config.DEFAULTS, where the 3 GW target is on. The cases of this module
     # are meant without it unless a case sets goal_statewide_mw itself, so the target is switched off for all of them here.
     common = dict({"goal_statewide_mw": None}, **(common or {}))
     keep = cases.run

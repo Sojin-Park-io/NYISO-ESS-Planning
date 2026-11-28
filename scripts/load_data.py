@@ -121,7 +121,7 @@ def re_output(D, capacity_mw):
 
 if __name__ == "__main__":
     here = os.path.dirname(os.path.abspath(__file__))
-    dd = next((d for d in ("data_v3", "data_v2", "data") if os.path.isdir(os.path.join(here, d))), "data")
+    dd = os.path.join(here, "..", "data_raw", "data_v3")
     D = load_all(os.path.join(here, dd))
     for b, sheets in D.items():
         print(b, {k: v.shape for k, v in sheets.items()})

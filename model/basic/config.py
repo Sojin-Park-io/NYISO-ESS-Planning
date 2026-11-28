@@ -1,7 +1,7 @@
 """
 config.py -- run settings for the planning models. Copy DEFAULTS and change what you need:
 
-    from model.config import DEFAULTS
+    from model.basic.config import DEFAULTS
     cfg = dict(DEFAULTS, scenario="S3", n_max_sites=4)
 
 Values marked [A] are assumptions to be agreed by the team; [D] values are read from the data set.
@@ -41,7 +41,7 @@ DEFAULTS = dict(
     fuel_constraint=True,              # winter fuel availability limit on gas / oil output in zones F-K
     fuel_constraint_zones=("F", "G", "H", "I", "J", "K"),
 
-    # ---- stochastic model (model/stochastic.py only) ----------------------------------------------------------
+    # ---- stochastic model (model/basic/stochastic.py only) ----------------------------------------------------------
     scenarios=None,                    # None = all scenarios of DemData Scenarios; or a list, e.g. ("S1", "S4")
     probabilities=None,                # None = DemData Scenarios; or dict {scenario: probability}. Rescaled to sum to 1 [A]
     vss=False,                         # True = also compute EEV and VSS (two more solves)

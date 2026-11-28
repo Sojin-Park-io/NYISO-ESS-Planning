@@ -1,11 +1,11 @@
 """
 deterministic.py -- deterministic zonal storage siting and sizing for NYISO 2030 (one scenario, 8760 h).
 
-    python -m model.deterministic                         # S1, full year, Gurobi
-    python -m model.deterministic --scenario S4
-    python -m model.deterministic --horizon 2030-01-20 14 # two-week test run (operating cost scaled to a year)
-    python -m model.deterministic --solver highs          # without a Gurobi licence (slower)
-    python -m model.deterministic --no-new-storage        # baseline without new storage
+    python -m model.basic.deterministic                         # S1, full year, Gurobi
+    python -m model.basic.deterministic --scenario S4
+    python -m model.basic.deterministic --horizon 2030-01-20 14 # two-week test run (operating cost scaled to a year)
+    python -m model.basic.deterministic --solver highs          # without a Gurobi licence (slower)
+    python -m model.basic.deterministic --no-new-storage        # baseline without new storage
 
 Formulation: docs/nyiso_storage_planning.tex, Section 3 (DET), with these choices:
   - first stage MILP: v_z binary siting, x^P_z, x^E_z sizing (Li-ion, NREL ATB costs in ESSData)
@@ -27,10 +27,10 @@ import pandas as pd
 import gurobipy as gp
 from gurobipy import GRB
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 sys.path.insert(0, ROOT)
-from model.config import DEFAULTS  # noqa: E402
-from model.inputs import build_inputs, X_BIG  # noqa: E402
+from model.basic.config import DEFAULTS  # noqa: E402
+from model.basic.inputs import build_inputs, X_BIG  # noqa: E402
 
 
 # ================================================================================================================
@@ -267,8 +267,8 @@ def report(X, sol, info, cfg, out_dir):
         json.dump(dict(config={k: (list(v) if isinstance(v, tuple) else v) for k, v in cfg.items()},
                        info={k: (float(v) if isinstance(v, (int, float, np.floating)) else str(v)) for k, v in info.items()},
                        investment=inv, generation=gen_cost, shedding=shed_cost), fh, indent=1, default=str)
-    try:                                          # the same solution in the standard format of model/export.py (<run>/data/)
-        from model.export import export_run
+    try:                                          # the same solution in the standard format of model/basic/export.py (<run>/data/)
+        from model.basic.export import export_run
         sid = cfg["scenario"]
         export_run({sid: X}, [(sid, "", 1.0)], {(k if k in ("v", "xP", "xE") else f"{k}|{sid}"): a for k, a in sol.items()},
                    cfg, out_dir, info.get("objective"))
@@ -289,8 +289,8 @@ def run(cfg):
     print(f"model: {m.NumVars:,} variables ({m.NumBinVars} binary), {m.NumConstrs:,} constraints, built in {time.time() - t0:.0f} s")
     sol, info = solve(m, V, cfg, out_dir)
     report(X, sol, info, cfg, out_dir)
-    try:                                          # siting map is drawn for every run (model/plot_siting.py)
-        from model.plot_siting import plot_siting
+    try:                                          # siting map is drawn for every run (model/basic/plot_siting.py)
+        from model.basic.plot_siting import plot_siting
         print("map:", plot_siting(out_dir))
     except Exception as exc:                      # a plotting problem must not lose the solved run
         print(f"[plot_siting] skipped: {exc!r}")

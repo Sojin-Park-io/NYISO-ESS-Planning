@@ -25,7 +25,7 @@ import os
 import pandas as pd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, "..", "data_v3", "csv")
+SRC = os.path.join(HERE, "..", "data_raw", "data_v3", "csv")
 OUT = os.path.join(HERE, "..", "data_v4", "LargeLoad_v4.xlsx")
 ZONES = list("ABCDEFGHIJK")
 GB = "NYISO 2026 Gold Book (data_raw/nyiso/2026-Gold-Book-Public.pdf)"
@@ -49,7 +49,7 @@ PARAMS = [
      "Gold Book: 675 MW of the 1,908 MW baseline large loads in 2030 = 0.35; applied to every zone", "assumption"),
     ("flexible_price_usd_per_mwh", 1000.0, "$/MWh", "cost of reducing flexible load in the 'cheap' case. In the other case the "
      "flexible load is priced like any other load, at the value of lost load (DemData Parameters)", "assumption"),
-    ("shares", "0.25, 0.50, 1.00", "fraction", "shares of the added load offered as cases (model/cases_largeload.py); any share can be set", "choice"),
+    ("shares", "0.25, 0.50, 1.00", "fraction", "shares of the added load offered as cases (model/modelingoption/cases_largeload.py); any share can be set", "choice"),
     ("fuel_tiers_follow_added_load", 0, "0/1", "0 = the hours and caps of the winter fuel limit stay those of the baseline demand: "
      "the tiers stand for cold weather, and a data centre does not make the weather colder", "choice"),
 ]
@@ -101,7 +101,7 @@ def main():
         ("Parameters", "load_factor, flexible_share, flexible_price", "modelling assumptions", "see the meaning column", "assumption"),
     ], columns=["sheet", "content", "original_source", "how_built", "status"])
     readme = pd.DataFrame({"LargeLoad_v4": [
-        "Additional large loads for the high-load cases (model/stochastic_largeload.py).",
+        "Additional large loads for the high-load cases (model/modelingoption/stochastic_largeload.py).",
         "Formulation: docs/nyiso_storage_planning_largeload.tex. Written by scripts/build_largeload_v4.py; do not edit by hand.",
         "DemData_v4 is unchanged. Its baseline demand already holds the large loads of Gold Book Table I-14 (sheet Baseline).",
         "",

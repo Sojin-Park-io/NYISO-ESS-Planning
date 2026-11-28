@@ -1,15 +1,15 @@
 """
 stochastic_reserve.py -- two-stage stochastic storage siting and sizing WITH locational operating reserves.
 
-    python -m model.stochastic_reserve                           # S1-S4, full year, Gurobi
-    python -m model.stochastic_reserve --horizon 2030-01-15 28   # four-week test run
-    python -m model.stochastic_reserve --vss                     # also EEV and VSS (two more solves)
-    python -m model.stochastic_reserve --no-goal                 # without the statewide storage target
-    python -m model.stochastic_reserve --no-reserves             # reserve requirements off (= model/stochastic.py)
-    python -m model.stochastic_reserve --reserve-price-flat 10000    # every MW of reserve shortage at one price
-    python -m model.stochastic_reserve --scenarios S4            # one scenario = deterministic model with reserves
+    python -m model.modelingoption.stochastic_reserve                           # S1-S4, full year, Gurobi
+    python -m model.modelingoption.stochastic_reserve --horizon 2030-01-15 28   # four-week test run
+    python -m model.modelingoption.stochastic_reserve --vss                     # also EEV and VSS (two more solves)
+    python -m model.modelingoption.stochastic_reserve --no-goal                 # without the statewide storage target
+    python -m model.modelingoption.stochastic_reserve --no-reserves             # reserve requirements off (= model/basic/stochastic.py)
+    python -m model.modelingoption.stochastic_reserve --reserve-price-flat 10000    # every MW of reserve shortage at one price
+    python -m model.modelingoption.stochastic_reserve --scenarios S4            # one scenario = deterministic model with reserves
 
-This is model/stochastic.py plus the reserve extension. model/stochastic.py and model/deterministic.py are not changed:
+This is model/basic/stochastic.py plus the reserve extension. model/basic/stochastic.py and model/basic/deterministic.py are not changed:
 the operating problem of each scenario is built by deterministic.add_operation and the reserve part is added on top.
 Formulation: docs/nyiso_storage_planning_reserve.tex. Data: data_v4/Reserve_v4.xlsx (scripts/build_reserve_v4.py).
 
@@ -35,16 +35,16 @@ import pandas as pd
 import gurobipy as gp
 from gurobipy import GRB
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 sys.path.insert(0, ROOT)
-from model.config import DEFAULTS  # noqa: E402
-from model.deterministic import add_first_stage, add_operation, solve  # noqa: E402
-from model.reserve_inputs import build_reserve_inputs  # noqa: E402
-from model import stochastic as base  # noqa: E402
+from model.basic.config import DEFAULTS  # noqa: E402
+from model.basic.deterministic import add_first_stage, add_operation, solve  # noqa: E402
+from model.modelingoption.reserve_inputs import build_reserve_inputs  # noqa: E402
+from model.basic import stochastic as base  # noqa: E402
 
 RESERVE_DEFAULTS = dict(
     DEFAULTS,
-    reserves=True,                     # False = no reserve requirements (the model of model/stochastic.py)
+    reserves=True,                     # False = no reserve requirements (the model of model/basic/stochastic.py)
     reserve_data="Reserve_v4.xlsx",    # workbook in data_dir
     reserve_price_scale=1.0,           # multiplies every demand curve price (sensitivity)
     reserve_price_flat=None,           # None = NYISO demand curves; a number = that price for every MW short, e.g. the VOLL
@@ -195,7 +195,7 @@ def report(Xs, Rs, scen, sol, info, cfg, out_dir, vss=None, timing=None):
     costs = {s: (reserve_costs(Xs[s], Rs[s], sol, s) if on else (0.0, 0.0)) for s, _, _ in scen}
     exp_short = sum(p * costs[s][0] for s, _, p in scen); exp_thr = sum(p * costs[s][1] for s, _, p in scen)
 
-    # ---- energy part: the report of model/stochastic.py, with the objective net of the reserve terms ---------------------
+    # ---- energy part: the report of model/basic/stochastic.py, with the objective net of the reserve terms ---------------------
     info_energy = dict(info, objective=info["objective"] - exp_short - exp_thr)
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
@@ -272,7 +272,7 @@ def report(Xs, Rs, scen, sol, info, cfg, out_dir, vss=None, timing=None):
     if timing:
         out("\ntime (s): " + ", ".join(f"{k} {x:,.0f}" for k, x in timing.items()))
 
-    text = "\n".join(lines) + "\n\n" + "-" * 100 + "\nenergy part, in the layout of model/stochastic.py " \
+    text = "\n".join(lines) + "\n\n" + "-" * 100 + "\nenergy part, in the layout of model/basic/stochastic.py " \
         "('objective' below = investment + generation + load shedding, without the reserve terms)\n" + "-" * 100 + "\n" + energy_text
     print(text)
     with open(os.path.join(out_dir, "summary.txt"), "w") as fh:
@@ -293,7 +293,7 @@ def report(Xs, Rs, scen, sol, info, cfg, out_dir, vss=None, timing=None):
 
 
 def run(cfg):
-    cfg = dict(RESERVE_DEFAULTS, **cfg)                    # a cfg built from model.config.DEFAULTS gets the reserve settings
+    cfg = dict(RESERVE_DEFAULTS, **cfg)                    # a cfg built from model.basic.config.DEFAULTS gets the reserve settings
     scen = base.scenario_set(cfg)
     tag = ("res" if cfg["reserves"] else "nores") + ("-noESS" if cfg["no_new_storage"] else "")
     hz = "" if not cfg["horizon"] else f"_{cfg['horizon'][0]}_{cfg['horizon'][1]}d"
@@ -318,7 +318,7 @@ def run(cfg):
     timing["total before writing results"] = time.time() - t0
     report(Xs, Rs, scen, sol, info, cfg, out_dir, vss, timing)
     try:
-        from model.plot_siting import plot_siting
+        from model.basic.plot_siting import plot_siting
         print("map:", plot_siting(out_dir))
     except Exception as exc:
         print(f"[plot_siting] skipped: {exc!r}")
