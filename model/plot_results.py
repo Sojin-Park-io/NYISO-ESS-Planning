@@ -33,8 +33,10 @@ Figures of a case set
   cases_investment    one panel per case: new power and energy by zone (same two bars as on the map).
   cases_kpi           one panel per number, one bar per case: cost, storage built, unserved energy, oil, curtailment, ...
   cases_kpi.csv       the table behind it.
-  cases_investment_maps, cases_congestion_maps    the zone map / congestion map of every case on one sheet.
-  by_case/<nn>_<case>/                            all figures and decision_variables.xlsx of every case, copied from its run folder.
+  investment_map_<nn>_<case>, congestion_map_<nn>_<case>   one map per case, the case name in the title
+                      (congestion_map_<nn>_<case>_<S>: the scenario with the most unserved energy)
+  investment_map_all, congestion_map_all                   the maps of all cases on one sheet
+  by_case/<nn>_<case>/                                     all figures and decision_variables.xlsx of every case
 
 How the series are built
   nuclear, gas, oil, other   primary output by fuel class; oil = oil units + the oil output of dual-fuel units
@@ -199,7 +201,8 @@ def _legacy_kpi(scen, mix, inv):
 # ================================================================================================================
 # 1. investment on the zone map: power and energy as two bars per zone
 # ================================================================================================================
-def plot_investment_map(R, out):
+def plot_investment_map(R, out, label=None, name="investment_map"):
+    """label = case name for the title (case sets); name = file name without extension."""
     inv = R["inv"].set_index("zone").reindex(ZONES).fillna(0.0)
     pw, en = inv.power_mw, inv.energy_mwh
     pw0, en0 = inv.existing_battery_mw, inv.existing_battery_mwh
@@ -245,7 +248,7 @@ def plot_investment_map(R, out):
     ax.text(x0 + 2 * W + GAP * 3.5, y0 + H * ref / top / 2, f"{ref:,.0f} MW\n{ref * DUR_REF:,.0f} MWh", fontsize=7.5, color=INK2, va="center", linespacing=1.3)
     ax.text(x0 - GAP * 1.6, y0 - 0.08, f"scale: bars of equal height\n= a {DUR_REF:g}-hour battery", fontsize=7, color=MUTED, va="top", linespacing=1.3)
     p, e = float(pw.sum()), float(en.sum())
-    fig.suptitle(f"New storage by NYISO zone: power and energy   {R['cfg'].get('scenario', '')}", x=0.015, y=0.965, ha="left", fontsize=13, color=INK, fontweight="bold")
+    fig.suptitle((f"{label}   |   new storage by NYISO zone" if label else f"New storage by NYISO zone: power and energy   {R['cfg'].get('scenario', '')}"), x=0.015, y=0.965, ha="left", fontsize=13, color=INK, fontweight="bold")
     fig.text(0.015, 0.918, f"{p:,.0f} MW / {e:,.0f} MWh" + (f", average duration {e / p:.1f} h" if p > 0 else "") + f", in {int((pw > 0.5).sum())} zone(s)",
              fontsize=9.5, color=INK2, ha="left")
     fig.legend(handles=[Patch(fc=POWER_C, ec=SURFACE, label="Power, MW (left bar)"), Patch(fc=ENERGY_C, ec=SURFACE, label="Energy, MWh (right bar)"),
@@ -254,7 +257,7 @@ def plot_investment_map(R, out):
     fig.text(0.99, 0.02, "Zone outlines are approximate (county based).", fontsize=7, color=MUTED, ha="right")
     names = "   ".join(f"{z} {ps.ZONE_NAME[z]}" for z in ZONES)
     fig.text(0.015, 0.045, names, fontsize=7.4, color=INK2, ha="left")
-    return _save(fig, out, "investment_map")
+    return _save(fig, out, name)
 
 
 # ================================================================================================================
@@ -308,7 +311,7 @@ def _cong_color(share):
     return LinearSegmentedColormap.from_list("cong", CONG_RAMP)(min(share, 1.0))
 
 
-def plot_congestion_map(R, out, scenario="expected"):
+def plot_congestion_map(R, out, scenario="expected", label=None, name=None):
     """Links as pipes: width ~ limit, filled share = average loading (from the exporting end), colour = hours at the limit."""
     st = line_stats(R)
     os.makedirs(out, exist_ok=True)
@@ -389,15 +392,16 @@ def plot_congestion_map(R, out, scenario="expected"):
     ab.set_xlabel("% of hours at ≥ 95% of the limit", fontsize=8.5, color=INK2)
     ab.set_title("Hours at the limit", loc="left", fontsize=10, color=INK, pad=8)
     ab.text(132, len(t) - 0.35, "average\nloading", fontsize=7.6, color=MUTED, ha="right", va="bottom", linespacing=1.1, clip_on=False)
-    which = "expected over the scenarios" if scenario == "expected" else f"scenario {scenario}"
-    fig.suptitle(f"Transmission between the zones: how full, and how often at the limit   {which}", x=0.012, y=0.965, ha="left", fontsize=13, color=INK, fontweight="bold")
+    hours = len(R["mix"][R["scenarios"][0][0]])
+    which = (f"mean over the scenarios (probability-weighted), all {hours:,} hours" if scenario == "expected" else f"scenario {scenario}, all {hours:,} hours")
+    fig.suptitle((f"{label}   |   transmission: {which}" if label else f"Transmission between the zones   {which}"), x=0.012, y=0.965, ha="left", fontsize=13, color=INK, fontweight="bold")
     inv = R["inv"]; p = float(inv.power_mw.sum())
     fig.text(0.012, 0.915, "Width of a link = its limit. Filled part and number = average loading, filled from the exporting zone. Colour = share of hours at the limit."
              + (f"   New storage {p:,.0f} MW." if p > 0 else "   No new storage."), fontsize=9, color=INK2, ha="left")
     h = [Patch(fc=TRACK_C, ec="none", label="Unused part of the limit"), Patch(fc=FREE_C, ec="none", label="Used, never at the limit")] \
         + [Patch(fc=_cong_color(v), ec="none", label=f"At the limit {int(v * 100)}% of hours") for v in (0.1, 0.4, 0.7, 1.0)]
     fig.legend(handles=h, loc="lower left", bbox_to_anchor=(0.012, 0.01), ncol=6, frameon=False, fontsize=8.2, columnspacing=1.3, handlelength=1.6)
-    return _save(fig, out, "congestion_map" if scenario == "expected" else f"congestion_map_{scenario}")
+    return _save(fig, out, name or ("congestion_map" if scenario == "expected" else f"congestion_map_{scenario}"))
 
 
 # ================================================================================================================
@@ -846,40 +850,52 @@ def plot_cases(cases_dir, out=None, each=True):
 
 
 def collect_case_figures(t, out):
-    """Copy the figures of every case into <cases>/figures/by_case/<nn>_<case>/ and put the maps of all cases on one sheet each,
-    so the case-set folder is the only place to look. Uses the figures already drawn in the run folders."""
+    """Everything of a case set in its own folder, without solving again:
+      investment_map_<nn>_<case>, congestion_map_<nn>_<case> (+ _<S> for the hardest scenario): one file per case, case name in the title
+      investment_map_all, congestion_map_all: the maps of all cases on one sheet
+      by_case/<nn>_<case>/: all figures and decision_variables.xlsx of the case, copied from its run folder"""
     import re
     import shutil
     import matplotlib.image as mpimg
     made, sheets = [], {"investment_map": [], "congestion_map": []}
     for k, (case, run) in enumerate(zip(t.case, t.run_dir), 1):
-        src = os.path.join(str(run), "figures")
-        if not os.path.isdir(src):
+        run = str(run); slug = f"{k:02d}_" + re.sub(r"[^A-Za-z0-9]+", "_", str(case)).strip("_")
+        if not os.path.exists(os.path.join(run, "siting.csv")):
             continue
-        dst = os.path.join(out, "by_case", f"{k:02d}_" + re.sub(r"[^A-Za-z0-9]+", "_", str(case)).strip("_"))
-        os.makedirs(dst, exist_ok=True)
-        for f in sorted(os.listdir(src)):
-            shutil.copy2(os.path.join(src, f), os.path.join(dst, f))
-        wb = os.path.join(str(run), "decision_variables.xlsx")
-        if os.path.exists(wb):
-            shutil.copy2(wb, os.path.join(dst, "decision_variables.xlsx"))
-        for name in sheets:
-            p = os.path.join(src, name + ".png")
-            if os.path.exists(p):
-                sheets[name].append((str(case), p))
+        src = os.path.join(run, "figures")
+        if os.path.isdir(src):
+            dst = os.path.join(out, "by_case", slug); os.makedirs(dst, exist_ok=True)
+            for f in sorted(os.listdir(src)):
+                shutil.copy2(os.path.join(src, f), os.path.join(dst, f))
+            if os.path.exists(os.path.join(run, "decision_variables.xlsx")):
+                shutil.copy2(os.path.join(run, "decision_variables.xlsx"), os.path.join(dst, "decision_variables.xlsx"))
+        try:
+            R = load_run(run)
+            p = plot_investment_map(R, out, label=str(case), name=f"investment_map_{slug}")
+            made.append(p); sheets["investment_map"].append(p)
+            p = plot_congestion_map(R, out, label=str(case), name=f"congestion_map_{slug}")
+            made.append(p); sheets["congestion_map"].append(p)
+            if len(R["scenarios"]) > 1:
+                worst = max(R["scenarios"], key=lambda sp: (float(R["mix"][sp[0]].unserved.sum()), float(R["mix"][sp[0]].demand.sum())))[0]
+                made.append(plot_congestion_map(R, out, worst, label=str(case), name=f"congestion_map_{slug}_{worst}"))
+        except Exception as err:
+            print(f"  maps of {case} skipped: {err!r}")
+    lc = os.path.join(out, "line_congestion.csv")            # written by the last case only: not a table of the set
+    if os.path.exists(lc):
+        os.remove(lc)
     for name, items in sheets.items():
         if not items:
             continue
         ncol = min(2 if name == "congestion_map" else 3, len(items)); nrow = int(np.ceil(len(items) / ncol))
-        h, w = mpimg.imread(items[0][1]).shape[:2]
+        h, w = mpimg.imread(items[0]).shape[:2]
         cw = 7.2 if name == "investment_map" else 10.5
-        fig, axes = plt.subplots(nrow, ncol, figsize=(cw * ncol, (cw * h / w + 0.35) * nrow), facecolor=SURFACE, squeeze=False)
-        fig.subplots_adjust(left=0.005, right=0.995, top=0.995, bottom=0.005, wspace=0.01, hspace=0.06)
-        for a, (case, p) in zip(axes.flat, items):
-            a.imshow(mpimg.imread(p)); a.set_title(case, loc="left", fontsize=12, color=INK, fontweight="bold", pad=3)
+        fig, axes = plt.subplots(nrow, ncol, figsize=(cw * ncol, cw * h / w * nrow), facecolor=SURFACE, squeeze=False)
+        fig.subplots_adjust(left=0.0, right=1.0, top=1.0, bottom=0.0, wspace=0.0, hspace=0.0)
+        for a, p in zip(axes.flat, items):
+            a.imshow(mpimg.imread(p))
         for a in axes.flat:
             a.axis("off")
-        made.append(_save_dpi(fig, out, "cases_" + name + "s", 130))
+        made.append(_save_dpi(fig, out, name + "_all", 130))
     return made
 
 
