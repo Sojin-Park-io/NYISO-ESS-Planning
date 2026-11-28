@@ -19,6 +19,9 @@ Figures of one run (png and pdf)
   investment_vs_planned   bars by zone: new storage of the model next to the storage projects of the interconnection
                       queue (proposed in-service 2025 to 2029), in MW and MWh.
   investment_map_vs_planned   the same comparison as two maps side by side with one scale: model | proposed projects.
+  reserve_sources     runs with reserves: reserve held in NYCA in every hour of the winter weeks by source (gas-only units,
+                      oil-capable units, batteries, pumped storage) with requirement and shortage; below, the average
+                      reserve held in every zone by source, whole year and cold-event period. Table: reserve_by_zone.csv.
   operation_year      top: generation mix of one scenario over the year (daily mean, GW), cold-event windows marked.
                       Below: battery charging and discharging in every hour, one row per scenario.
   operation_winter    hourly generation mix in the winter weeks, one row per scenario, the cold-event window shaded.
@@ -1029,6 +1032,107 @@ def collect_case_figures(t, out):
     return made
 
 
+# ================================================================================================================
+# reserves: which sources hold the 30-minute reserve, hour by hour and by zone
+# ================================================================================================================
+RES_SRC = [("gas_only", "Gas-only units", COLOR["gas"]), ("oil_capable", "Oil-capable units (dual fuel, oil)", COLOR["oil"]),
+           ("battery", "Batteries (existing and new)", COLOR["battery"]), ("pumped", "Pumped storage", COLOR["pumped"])]
+
+
+def reserve_by_source(R):
+    """Reserve held per scenario: {S: {source: DataFrame hour x zone (MW)}}, and {S: reserve_hourly table}. None if the run
+    has no reserves. The model has one reserve variable per zone and group (gas-only units, oil-capable units, batteries,
+    pumped storage), not per generator."""
+    run = R["run_dir"]; dd = os.path.join(run, "data")
+    s0 = R["scenarios"][0][0]
+    if not os.path.exists(os.path.join(dd, f"variables_{s0}.npz")) or not os.path.exists(os.path.join(run, f"reserve_hourly_{s0}.csv.gz")):
+        return None
+    cfg = R["cfg"]; data_dir = cfg.get("data_dir", "data_v4")
+    data_dir = data_dir if os.path.isabs(data_dir) else os.path.join(ROOT, data_dir)
+    gen = pd.read_excel(os.path.join(data_dir, "GenData_v4.xlsx"), sheet_name="Generators")
+    zones_of = lambda classes: [z for z in ZONES if ((gen.zone == z) & gen.fuel_class.isin(classes)).any()]      # noqa: E731
+    z_go, z_oc = zones_of(["GAS"]), zones_of(["DUAL", "OIL"])
+    inv = R["inv"].set_index("zone")
+    z_ps = [z for z in ZONES if float(inv.existing_pumped_mw.get(z, 0.0)) > 0] if "existing_pumped_mw" in inv else []
+    held, hourly = {}, {}
+    for s, _ in R["scenarios"]:
+        v = np.load(os.path.join(dd, f"variables_{s}.npz"))
+        if "rs" not in v.files:
+            return None
+        idx = R["mix"][s].index
+        parts = {}
+        for key, name, zs in (("rgo", "gas_only", z_go), ("roc", "oil_capable", z_oc), ("rs", "battery", ZONES), ("rh", "pumped", z_ps)):
+            a = v[key] if key in v.files else np.zeros((0, len(idx)))
+            if a.shape[0] != len(zs):
+                raise ValueError(f"reserve variable {key} has {a.shape[0]} rows, expected {len(zs)} zones")
+            parts[name] = pd.DataFrame(a.T, index=idx, columns=zs).reindex(columns=ZONES).fillna(0.0)
+        held[s] = parts
+        hourly[s] = pd.read_csv(os.path.join(run, f"reserve_hourly_{s}.csv.gz"), parse_dates=[0]).set_index("timestamp")
+    return held, hourly
+
+
+def plot_reserve(R, out, scenario=None, label=None, name="reserve_sources", winter=None):
+    """Top: reserve held in NYCA in every hour of the winter weeks, by source, with the requirement and the shortage (one
+    scenario: the one with the largest reserve shortage). Below: average reserve held in every zone, by source, over the
+    year and over the cold-event period (probability-weighted mean of the scenarios). Table: reserve_by_zone.csv."""
+    got = reserve_by_source(R)
+    if got is None:
+        return None
+    held, hourly = got
+    scen = R["scenarios"]; prob = dict(scen)
+    short_of = lambda s: float(hourly[s]["NYCA_short"].sum()) if "NYCA_short" in hourly[s] else 0.0          # noqa: E731
+    s_top = scenario or max(prob, key=lambda s: (sum(float(hourly[s][c].sum()) for c in hourly[s].columns if c.endswith("_short")), short_of(s)))
+    w0, w1 = _winter_window(R, winter); ew = event_window(R)
+    fig = plt.figure(figsize=(15.5, 9.2), facecolor=SURFACE)
+    gs = fig.add_gridspec(2, 2, left=0.055, right=0.985, top=0.875, bottom=0.115, hspace=0.36, wspace=0.13, height_ratios=[1.05, 1.0])
+    a = fig.add_subplot(gs[0, :])
+    tot = pd.DataFrame({k: held[s_top][k].sum(axis=1) for k, _, _ in RES_SRC}).loc[w0:w1]
+    hz = hourly[s_top].loc[w0:w1]
+    layers = [tot[k].values / 1e3 for k, _, _ in RES_SRC] + [hz["NYCA_short"].values / 1e3]
+    a.stackplot(tot.index, *layers, colors=[c for _, _, c in RES_SRC] + [UNSERVED_C], step="post", linewidth=0, zorder=2)
+    a.step(hz.index, hz["NYCA_requirement"].values / 1e3, where="post", color=INK, lw=1.2, zorder=3)
+    if s_top in R["events"]:
+        _mark_event(a, R["events"][s_top], "cold event")
+    _axes_style(a, "GW"); a.set_xlim(w0, w1); a.set_ylim(0, None)
+    a.xaxis.set_major_locator(mdates.DayLocator(interval=max(1, int((w1 - w0).days / 14)))); a.xaxis.set_major_formatter(mdates.DateFormatter("%b %d"))
+    regional = {c[:-6]: float(hourly[s_top][c].sum()) for c in hourly[s_top].columns if c.endswith("_short")}
+    a.set_title(f"Reserve held in NYCA, hour by hour, scenario {s_top} (p = {prob[s_top]:.2f}).   Shortage in this scenario, MWh in the horizon: "
+                + ", ".join(f"{k} {v:,.0f}" for k, v in regional.items()), loc="left", fontsize=9.5, color=INK, pad=8)
+    rows = []
+    for col, (ttl, win) in enumerate((("whole year", None), ("cold-event period", ew))):
+        b = fig.add_subplot(gs[1, col])
+        if win is None and col == 1:
+            b.axis("off"); continue
+        mean = pd.DataFrame(0.0, index=ZONES, columns=[k for k, _, _ in RES_SRC])
+        for s, pr in scen:
+            for k, _, _ in RES_SRC:
+                d = held[s][k] if win is None else held[s][k].loc[win[0]:win[1]]
+                mean[k] += pr * d.mean(axis=0)
+        bottom = np.zeros(len(ZONES))
+        for k, _, c in RES_SRC:
+            b.bar(np.arange(len(ZONES)), mean[k].values, bottom=bottom, width=0.7, color=c, edgecolor=SURFACE, linewidth=0.6, zorder=2)
+            bottom += mean[k].values
+        for x, v in enumerate(bottom):
+            if v >= 0.5:
+                b.text(x, v + 0.012 * max(bottom.max(), 1e-9), f"{v:,.0f}", fontsize=7.6, color=INK, ha="center", va="bottom")
+        _axes_style(b, "MW, average of the hours"); b.set_ylim(0, max(bottom.max(), 1e-9) * 1.12)
+        b.set_xticks(np.arange(len(ZONES))); b.set_xticklabels(ZONES, fontsize=9.5, color=INK, fontweight="bold")
+        share = mean.sum() / max(mean.values.sum(), 1e-9) * 100
+        b.set_title(f"By zone, {ttl}" + (f" ({win[0]:%b %d} to {win[1]:%b %d})" if win else "") + f": {mean.values.sum():,.0f} MW held on average.   "
+                    + ", ".join(f"{lab.split(' (')[0].lower()} {share[k]:.0f} %" for k, lab, _ in RES_SRC), loc="left", fontsize=9, color=INK, pad=8)
+        for z in ZONES:
+            rows.append(dict(period="year" if win is None else "event", zone=z, **{f"{k}_mw": round(float(mean.loc[z, k]), 1) for k, _, _ in RES_SRC}))
+    fig.suptitle((f"{label}   |   who" if label else "Who") + " holds the 30-minute reserve: by source, hour and zone", x=0.012, y=0.965, ha="left", fontsize=13, color=INK, fontweight="bold")
+    h = [Patch(fc=c, ec=SURFACE, label=lab) for _, lab, c in RES_SRC] + [Patch(fc=UNSERVED_C, ec=SURFACE, label="Reserve shortage (NYCA)"),
+                                                                         Line2D([0], [0], color=INK, lw=1.2, label="NYCA requirement"), Patch(fc=EVENT_FILL, ec="none", label="Cold-event window")]
+    fig.legend(handles=h, loc="lower left", bbox_to_anchor=(0.05, 0.035), ncol=7, frameon=False, fontsize=8, columnspacing=1.4, handlelength=1.4)
+    fig.text(0.012, 0.012, "The model has one reserve variable per zone and group, not per generator. Holding reserve costs nothing in the model, so when more capacity is free than required "
+             "the split between the sources is one of several equally good answers; it is determined only in hours in which reserve is scarce.", fontsize=7.6, color=MUTED, ha="left")
+    os.makedirs(out, exist_ok=True)
+    pd.DataFrame(rows).to_csv(os.path.join(out, "reserve_by_zone.csv"), index=False)
+    return _save(fig, out, name)
+
+
 def _save_dpi(fig, out, name, dpi):
     os.makedirs(out, exist_ok=True)
     p = os.path.join(out, name + ".png")
@@ -1063,6 +1167,10 @@ def plot_all(run_dir, out=None, year_scenario=None, winter=None):
             files.append(plot_congestion_map(R, out, worst, period="event"))
     except Exception as exc:
         print(f"[congestion_map] skipped: {exc!r}")
+    try:                                                   # needs data/variables_<S>.npz and reserve_hourly_<S>.csv.gz (runs with reserves)
+        files.append(plot_reserve(R, out, winter=winter))
+    except Exception as exc:
+        print(f"[reserve_sources] skipped: {exc!r}")
     os.makedirs(out, exist_ok=True)
     event_table(R).round(3).to_csv(os.path.join(out, "mix_summary.csv"), index=False)
     return [f for f in files if f]
