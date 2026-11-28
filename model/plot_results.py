@@ -18,6 +18,7 @@ Figures of one run (png and pdf)
                       MWh / 4, so two bars of the same height mean a 4-hour battery, a lower right bar a shorter one.
   investment_vs_planned   bars by zone: new storage of the model next to the storage projects of the interconnection
                       queue (proposed in-service 2025 to 2029), in MW and MWh.
+  investment_map_vs_planned   the same comparison as two maps side by side with one scale: model | proposed projects.
   operation_year      top: generation mix of one scenario over the year (daily mean, GW), cold-event windows marked.
                       Below: battery charging and discharging in every hour, one row per scenario.
   operation_winter    hourly generation mix in the winter weeks, one row per scenario, the cold-event window shaded.
@@ -84,7 +85,7 @@ DUR_REF = 4.0                                  # the energy bar is drawn as MWh 
 SCEN_C = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"]     # scenarios as lines (fixed order)
 UNSERVED_C, FLEX_C = "#ec4647", "#f4a3a3"
 MARKER_C = "#333F48"                           # zone markers, same as on the slides (slides/scripts/make_maps.py)
-BAR_AT = {"J": (-75.55, 40.22), "B": (-77.3, 44.2)}                # bar position where the label position of plot_siting leaves too little room above
+BAR_AT = {"J": (-75.55, 40.22), "B": (-77.3, 44.2), "K": (-71.95, 40.38)}                # bar position where the label position of plot_siting leaves too little room above
 
 
 # ================================================================================================================
@@ -206,18 +207,13 @@ def _legacy_kpi(scen, mix, inv):
 # ================================================================================================================
 # 1. investment on the zone map: power and energy as two bars per zone
 # ================================================================================================================
-def plot_investment_map(R, out, label=None, name="investment_map", top=None):
-    """Only the NEW storage decided by the model is drawn (existing batteries are small against it and are inputs, not results).
-    A zone without new storage shows its marker only. label = case name for the title (case sets); name = file name;
-    top = MW at full bar height, to give several maps the same scale (default: the largest bar of this run)."""
-    inv = R["inv"].set_index("zone").reindex(ZONES).fillna(0.0)
-    pw, en = inv.power_mw, inv.energy_mwh
-    # one height scale for both bars: energy is drawn as MWh / DUR_REF, so two bars of equal height mean a DUR_REF-hour battery
+def _storage_map(ax, pw, en, top, pcol=None, ecol=None, scale=True):
+    """One zone map with two bars per zone (power, energy as MWh / DUR_REF) on the axes ax. pw, en = Series by zone;
+    top = MW at full bar height. A zone without storage shows its marker only."""
+    pcol, ecol = pcol or POWER_C, ecol or ENERGY_C
+    dur = (en / pw.where(pw > 0.5)).fillna(0.0)
     built = float(pw.sum()) > 0.5
-    top = top or max(float(pw.max()), float((en / DUR_REF).max()), 1e-9)
     H, W, GAP = 0.95, 0.15, 0.035
-    fig, ax = plt.subplots(figsize=(11.8, 8.6), facecolor=SURFACE)
-    fig.subplots_adjust(left=0.01, right=0.99, top=0.88, bottom=0.07)
     ps._geo_zones(ax)
     for z, ((lon, lat), side) in ps.GEO_LABEL.items():
         lon, lat = BAR_AT.get(z, (lon, lat))
@@ -229,12 +225,12 @@ def plot_investment_map(R, out, label=None, name="investment_map", top=None):
         if pw[z] > 0.5:                                    # a zone without new storage: marker only
             ax.plot([x - W - GAP * 1.6, x + W + GAP * 1.6], [y, y], color=INK2, lw=0.8, zorder=6)
             tops = []
-            for x0, new, col in ((x - W - GAP / 2, pw[z], POWER_C), (x + GAP / 2, en[z] / DUR_REF, ENERGY_C)):
+            for x0, new, col in ((x - W - GAP / 2, pw[z], pcol), (x + GAP / 2, en[z] / DUR_REF, ecol)):
                 hn = H * new / top
                 ax.add_patch(Rectangle((x0, y), W, hn, fc=col, ec=SURFACE, lw=0.8, zorder=6))
                 tops.append(hn)
-            txt = f"{pw[z]:,.0f} MW | {en[z]:,.0f} MWh\n{inv.duration_h[z]:.1f} h"
-            ax.text(x, y + max(tops) + 0.05, txt, fontsize=7.6, color=INK, ha="center", va="bottom", zorder=7, fontweight="bold", linespacing=1.25,
+            txt = f"{pw[z]:,.0f} MW | {en[z]:,.0f} MWh\n{dur[z]:.1f} h"
+            ax.text(x, y + max(tops) + 0.05, txt, fontsize=7.6, color=INK, ha="center", va="bottom", zorder=10, fontweight="bold", linespacing=1.25,
                     bbox=dict(boxstyle="round,pad=0.12", fc=SURFACE, ec="none", alpha=0.85))
         # zone marker as on the project slides: dark circle with the zone letter
         ax.add_patch(Circle((x, y - 0.19), 0.135, fc=MARKER_C, ec="white", lw=1.0, zorder=8))
@@ -244,12 +240,26 @@ def plot_investment_map(R, out, label=None, name="investment_map", top=None):
     # scale: two reference bars of equal height
     mag = 10 ** np.floor(np.log10(top)); ref = mag * (5 if top / mag >= 5 else (2 if top / mag >= 2 else 1))
     x0, y0 = -79.7 * ps.KX, 44.95
-    if built:
+    if built and scale:
         ax.plot([x0 - GAP * 1.6, x0 + 2 * W + GAP * 2.6], [y0, y0], color=INK2, lw=0.8)
-        ax.add_patch(Rectangle((x0, y0), W, H * ref / top, fc=POWER_C, ec=SURFACE, lw=0.8))
-        ax.add_patch(Rectangle((x0 + W + GAP, y0), W, H * ref / top, fc=ENERGY_C, ec=SURFACE, lw=0.8))
+        ax.add_patch(Rectangle((x0, y0), W, H * ref / top, fc=pcol, ec=SURFACE, lw=0.8))
+        ax.add_patch(Rectangle((x0 + W + GAP, y0), W, H * ref / top, fc=ecol, ec=SURFACE, lw=0.8))
         ax.text(x0 + 2 * W + GAP * 3.5, y0 + H * ref / top / 2, f"{ref:,.0f} MW\n{ref * DUR_REF:,.0f} MWh", fontsize=7.5, color=INK2, va="center", linespacing=1.3)
         ax.text(x0 - GAP * 1.6, y0 - 0.08, f"scale: bars of equal height\n= a {DUR_REF:g}-hour battery", fontsize=7, color=MUTED, va="top", linespacing=1.3)
+
+
+def plot_investment_map(R, out, label=None, name="investment_map", top=None):
+    """Only the NEW storage decided by the model is drawn (existing batteries are small against it and are inputs, not results).
+    A zone without new storage shows its marker only. label = case name for the title (case sets); name = file name;
+    top = MW at full bar height, to give several maps the same scale (default: the largest bar of this run)."""
+    inv = R["inv"].set_index("zone").reindex(ZONES).fillna(0.0)
+    pw, en = inv.power_mw, inv.energy_mwh
+    # one height scale for both bars: energy is drawn as MWh / DUR_REF, so two bars of equal height mean a DUR_REF-hour battery
+    built = float(pw.sum()) > 0.5
+    top = top or max(float(pw.max()), float((en / DUR_REF).max()), 1e-9)
+    fig, ax = plt.subplots(figsize=(11.8, 8.6), facecolor=SURFACE)
+    fig.subplots_adjust(left=0.01, right=0.99, top=0.88, bottom=0.07)
+    _storage_map(ax, pw, en, top)
     p, e = float(pw.sum()), float(en.sum())
     fig.suptitle((f"{label}   |   new storage by NYISO zone" if label else f"New storage by NYISO zone: power and energy   {R['cfg'].get('scenario', '')}"), x=0.015, y=0.965, ha="left", fontsize=13, color=INK, fontweight="bold")
     fig.text(0.015, 0.918, (f"{p:,.0f} MW / {e:,.0f} MWh, average duration {e / p:.1f} h, in {int((pw > 0.5).sum())} zone(s)" if built else "No new storage is built."),
@@ -267,6 +277,7 @@ def plot_investment_map(R, out, label=None, name="investment_map", top=None):
 # 1a. new storage of the model next to the storage projects developers have proposed
 # ================================================================================================================
 PLANNED_C = "#9a9993"                                      # reference series (not a model result): neutral grey
+PLANNED_P, PLANNED_E = "#6b6a65", "#b5b4ae"              # proposed projects on the map: power dark grey, energy light grey
 
 
 def planned_projects():
@@ -308,6 +319,30 @@ def plot_investment_vs_planned(R, out, label=None, name="investment_vs_planned",
     fig.text(0.012, 0.035, f"Proposed projects: {int(q.projects.sum())} storage projects of the NYISO interconnection queue with proposed in-service dates 2025 to 2029 "
              "(2026 Gold Book Table IV-1a); not all will be built. The two STRP-selected projects (115 MW, zone J) are not included: the model has them as existing storage.",
              fontsize=7.6, color=MUTED, ha="left", wrap=True)
+    return _save(fig, out, name)
+
+
+def plot_investment_map_vs_planned(R, out, label=None, name="investment_map_vs_planned", top=None):
+    """Two maps side by side with one scale: new storage decided by the model, and the proposed projects of the queue."""
+    q = planned_projects()
+    if q is None:
+        return None
+    inv = R["inv"].set_index("zone").reindex(ZONES).fillna(0.0)
+    top = top or max(float(inv.power_mw.max()), float((inv.energy_mwh / DUR_REF).max()), float(q.power_mw.max()), float((q.energy_mwh / DUR_REF).max()), 1e-9)
+    fig, axes = plt.subplots(1, 2, figsize=(21.5, 8.6), facecolor=SURFACE)
+    fig.subplots_adjust(left=0.005, right=0.995, top=0.86, bottom=0.07, wspace=0.0)
+    for a, (pw, en, head) in zip(axes, ((inv.power_mw, inv.energy_mwh, "New storage in the model"), (q.power_mw, q.energy_mwh, f"Proposed projects (interconnection queue, {int(q.projects.sum())} projects)"))):
+        _storage_map(a, pw, en, top, scale=a is axes[0], **({} if a is axes[0] else dict(pcol=PLANNED_P, ecol=PLANNED_E)))
+        p, e = float(pw.sum()), float(en.sum())
+        a.set_title(head + (f":  {p:,.0f} MW / {e:,.0f} MWh, average {e / p:.1f} h, in {int((pw > 0.5).sum())} zone(s)" if p > 0.5 else ":  none"),
+                    loc="left", fontsize=11, color=INK, fontweight="bold", pad=4, x=0.03)
+    fig.suptitle((f"{label}   |   new" if label else "New") + " storage of the model next to the projects developers have proposed", x=0.012, y=0.965, ha="left",
+                 fontsize=13.5, color=INK, fontweight="bold")
+    fig.legend(handles=[Patch(fc=POWER_C, ec=SURFACE, label="Model: power, MW (left bar)"), Patch(fc=ENERGY_C, ec=SURFACE, label="Model: energy, MWh (right bar)"),
+                        Patch(fc=PLANNED_P, ec=SURFACE, label="Proposed: power, MW (left bar)"), Patch(fc=PLANNED_E, ec=SURFACE, label="Proposed: energy, MWh (right bar)")],
+               loc="lower left", bbox_to_anchor=(0.012, 0.022), ncol=4, frameon=False, fontsize=8.5)
+    fig.text(0.012, 0.01, "Both maps have the same scale. Proposed projects: NYISO interconnection queue, proposed in-service dates 2025 to 2029 (2026 Gold Book Table IV-1a); "
+             "not all will be built. The two STRP-selected projects (115 MW, zone J) are not included.", fontsize=7.6, color=MUTED, ha="left")
     return _save(fig, out, name)
 
 
@@ -926,9 +961,9 @@ def collect_case_figures(t, out):
     import re
     import shutil
     import matplotlib.image as mpimg
-    made, sheets = [], {"investment_map": [], "investment_vs_planned": [], "congestion_map": [], "congestion_map_event": []}
+    made, sheets = [], {"investment_map": [], "investment_vs_planned": [], "investment_map_vs_planned": [], "congestion_map": [], "congestion_map_event": []}
     # one scale for all cases of the set, so bar heights compare between the maps
-    top_map = None; tops = None
+    top_map = None; tops = None; top_both = None
     invs = {}
     for case, run in zip(t.case, t.run_dir):
         ip = os.path.join(str(run), "data", "investment.csv")
@@ -938,6 +973,7 @@ def collect_case_figures(t, out):
         top_map = max(max(float(d.power_mw.max()), float(d.energy_mwh.max()) / DUR_REF) for d in invs.values()) or None
         q = planned_projects()
         if q is not None:
+            top_both = max(top_map or 0.0, float(q.power_mw.max()), float(q.energy_mwh.max()) / DUR_REF)
             tops = (max(max(float(d.power_mw.max()) for d in invs.values()), float(q.power_mw.max())),
                     max(max(float(d.energy_mwh.max()) for d in invs.values()), float(q.energy_mwh.max())))
     for k, (case, run) in enumerate(zip(t.case, t.run_dir), 1):
@@ -958,6 +994,9 @@ def collect_case_figures(t, out):
             p = plot_investment_vs_planned(R, out, label=str(case), name=f"investment_vs_planned_{slug}", tops=tops)
             if p:
                 made.append(p); sheets["investment_vs_planned"].append(p)
+            p = plot_investment_map_vs_planned(R, out, label=str(case), name=f"investment_map_vs_planned_{slug}", top=top_both)
+            if p:
+                made.append(p); sheets["investment_map_vs_planned"].append(p)
             p = plot_congestion_map(R, out, label=str(case), name=f"congestion_map_{slug}")
             made.append(p); sheets["congestion_map"].append(p)
             p = plot_congestion_map(R, out, label=str(case), name=f"congestion_map_event_{slug}", period="event")
@@ -978,7 +1017,7 @@ def collect_case_figures(t, out):
         ncol = min(3 if name == "investment_map" else 2, len(items)); nrow = int(np.ceil(len(items) / ncol))
         h, w = mpimg.imread(items[0]).shape[:2]
         cw = 7.2 if name == "investment_map" else 10.5
-        if name == "investment_vs_planned":
+        if name in ("investment_vs_planned", "investment_map_vs_planned"):
             ncol = 1; nrow = len(items); cw = 13.0
         fig, axes = plt.subplots(nrow, ncol, figsize=(cw * ncol, cw * h / w * nrow), facecolor=SURFACE, squeeze=False)
         fig.subplots_adjust(left=0.0, right=1.0, top=1.0, bottom=0.0, wspace=0.0, hspace=0.0)
@@ -1013,7 +1052,7 @@ def plot_all(run_dir, out=None, year_scenario=None, winter=None):
         return plot_cases(run_dir, out)
     R = load_run(run_dir)
     out = out or os.path.join(run_dir, "figures")
-    files = [plot_investment_map(R, out), plot_investment_vs_planned(R, out), plot_operation_year(R, out, year_scenario), plot_operation_winter(R, out, winter), plot_event_mix(R, out),
+    files = [plot_investment_map(R, out), plot_investment_vs_planned(R, out), plot_investment_map_vs_planned(R, out), plot_operation_year(R, out, year_scenario), plot_operation_winter(R, out, winter), plot_event_mix(R, out),
              plot_demand_unserved(R, out), plot_kpi(R, out)]
     try:                                                   # needs line_flow_<S>.csv.gz of the run folder
         files.append(plot_congestion_map(R, out))
