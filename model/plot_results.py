@@ -22,6 +22,8 @@ Figures of one run (png and pdf)
   reserve_sources     runs with reserves: reserve held in NYCA in every hour of the winter weeks by source (gas-only units,
                       oil-capable units, batteries, pumped storage) with requirement and shortage; below, the average
                       reserve held in every zone by source, whole year and cold-event period. Table: reserve_by_zone.csv.
+  reserve_map, reserve_map_event   zone map with the average reserve held in every zone by source; next to it the five
+                      reserve regions: held inside the region (and shortage) against the requirement. Whole year / cold event.
   operation_year      top: generation mix of one scenario over the year (daily mean, GW), cold-event windows marked.
                       Below: battery charging and discharging in every hour, one row per scenario.
   operation_winter    hourly generation mix in the winter weeks, one row per scenario, the cold-event window shaded.
@@ -1133,6 +1135,84 @@ def plot_reserve(R, out, scenario=None, label=None, name="reserve_sources", wint
     return _save(fig, out, name)
 
 
+def plot_reserve_map(R, out, label=None, name=None, period="year"):
+    """Zone map with one stacked bar per zone: average reserve held, by source. Next to it the five reserve regions
+    (nested: NYCA > EAST > SENY > NYC, LI): reserve held inside the region by source plus shortage, against the
+    requirement. Probability-weighted mean of the scenarios; period = "year" or "event" (cold-event period)."""
+    got = reserve_by_source(R)
+    win = event_window(R) if period == "event" else None
+    if got is None or (period == "event" and win is None):
+        return None
+    held, hourly = got
+    cfg = R["cfg"]; data_dir = cfg.get("data_dir", "data_v4")
+    data_dir = data_dir if os.path.isabs(data_dir) else os.path.join(ROOT, data_dir)
+    ar = pd.read_excel(os.path.join(data_dir, cfg.get("reserve_data", "Reserve_v4.xlsx")), sheet_name="Areas").set_index("area")
+    keys = [k for k, _, _ in RES_SRC]
+    cut = (lambda d: d) if win is None else (lambda d: d.loc[win[0]:win[1]])                 # noqa: E731
+    mean = pd.DataFrame(0.0, index=ZONES, columns=keys)
+    req = pd.Series(0.0, index=ar.index); short = pd.Series(0.0, index=ar.index)
+    for s, pr in R["scenarios"]:
+        for k in keys:
+            mean[k] += pr * cut(held[s][k]).mean(axis=0)
+        h = cut(hourly[s])
+        for a_ in ar.index:
+            req[a_] += pr * float(h[f"{a_}_requirement"].mean()); short[a_] += pr * float(h[f"{a_}_short"].mean())
+    area = pd.DataFrame({k: ar[ZONES].values @ mean[k].values for k in keys}, index=ar.index)
+    tot = mean.sum(axis=1); top = max(float(tot.max()), 1e-9)
+
+    fig = plt.figure(figsize=(17.5, 8.6), facecolor=SURFACE)
+    ax = fig.add_axes([0.0, 0.07, 0.64, 0.80])
+    ps._geo_zones(ax)
+    H, W = 0.95, 0.2
+    for z, ((lon, lat), side) in ps.GEO_LABEL.items():
+        lon, lat = BAR_AT.get(z, (lon, lat))
+        x, y = lon * ps.KX, lat
+        ax0, ay0 = ps.GEO_ANCHOR[z]
+        if np.hypot(lon - ax0, lat - ay0) > 0.15:
+            ax.plot([ax0 * ps.KX, x], [ay0, y], color=MUTED, lw=0.7, zorder=4)
+            ax.scatter([ax0 * ps.KX], [ay0], s=6, color=MUTED, zorder=4)
+        if tot[z] > 0.5:
+            ax.plot([x - W / 2 - 0.05, x + W / 2 + 0.05], [y, y], color=INK2, lw=0.8, zorder=6)
+            y0 = y
+            for k, _, c in RES_SRC:
+                hgt = H * mean.loc[z, k] / top
+                ax.add_patch(Rectangle((x - W / 2, y0), W, hgt, fc=c, ec=SURFACE, lw=0.6, zorder=6)); y0 += hgt
+            ax.text(x, y0 + 0.05, f"{tot[z]:,.0f} MW", fontsize=7.8, color=INK, ha="center", va="bottom", zorder=10, fontweight="bold",
+                    bbox=dict(boxstyle="round,pad=0.12", fc=SURFACE, ec="none", alpha=0.85))
+        ax.add_patch(Circle((x, y - 0.19), 0.135, fc=MARKER_C, ec="white", lw=1.0, zorder=8))
+        ax.text(x, y - 0.195, z, fontsize=10, color="white", fontweight="bold", ha="center", va="center", zorder=9)
+    ax.set_xlim(-80.0 * ps.KX, -71.2 * ps.KX); ax.set_ylim(39.75, 46.05); ax.set_aspect("equal"); ax.axis("off")
+    ax.set_title("Reserve held in every zone (MW, average of the hours)", loc="left", fontsize=10.5, color=INK, fontweight="bold", x=0.03, pad=2)
+
+    b = fig.add_axes([0.675, 0.2, 0.31, 0.6])
+    x = np.arange(len(ar.index)); bottom = np.zeros(len(x))
+    for k, _, c in RES_SRC:
+        b.bar(x, area[k].values, bottom=bottom, width=0.62, color=c, edgecolor=SURFACE, linewidth=0.6, zorder=2); bottom += area[k].values
+    b.bar(x, short.values, bottom=np.maximum(req.values - short.values, 0.0), width=0.62, color=UNSERVED_C, edgecolor=SURFACE, linewidth=0.6, zorder=2.5, alpha=0.9)
+    ymax = max(float(bottom.max()), float(req.max()), 1e-9)
+    for i, a_ in enumerate(ar.index):
+        b.plot([i - 0.4, i + 0.4], [req[a_], req[a_]], color=INK, lw=2.0, zorder=4)
+        b.text(i, max(bottom[i], req[a_]) + 0.02 * ymax, f"held {bottom[i]:,.0f}\nrequired {req[a_]:,.0f}" + (f"\nshort {short[a_]:,.1f}" if short[a_] >= 0.05 else ""),
+               fontsize=7.6, color=INK, ha="center", va="bottom", linespacing=1.3)
+    _axes_style(b, "MW, average of the hours"); b.set_ylim(0, ymax * 1.22)
+    b.set_xticks(x); b.set_xticklabels([f"{a_}\n({ar.zones[a_]})" for a_ in ar.index], fontsize=9, color=INK, fontweight="bold")
+    b.set_title("Reserve regions: held inside the region against the requirement", loc="left", fontsize=10.5, color=INK, fontweight="bold", pad=10)
+
+    when = "whole year" if win is None else f"cold-event period ({win[0]:%b %d} to {win[1]:%b %d})"
+    fig.suptitle((f"{label}   |   " if label else "") + f"30-minute reserve by zone and by reserve region, {when}", x=0.012, y=0.965, ha="left", fontsize=13.5, color=INK, fontweight="bold")
+    fig.text(0.012, 0.918, f"Probability-weighted mean of the scenarios. {tot.sum():,.0f} MW held on average; NYCA requirement {req['NYCA']:,.0f} MW.", fontsize=9.5, color=INK2, ha="left")
+    h = [Patch(fc=c, ec=SURFACE, label=lab) for _, lab, c in RES_SRC] + [Patch(fc=UNSERVED_C, ec=SURFACE, label="Shortage (average MW)"), Line2D([0], [0], color=INK, lw=2.0, label="Requirement")]
+    fig.legend(handles=h, loc="lower left", bbox_to_anchor=(0.012, 0.03), ncol=6, frameon=False, fontsize=8.5, columnspacing=1.4, handlelength=1.4)
+    fig.text(0.012, 0.012, "The regions are nested (a zone counts in every region it belongs to). One reserve variable per zone and group, not per generator. Holding reserve costs nothing in the model: "
+             "when more capacity is free than required, the split between sources and zones is one of several equally good answers.", fontsize=7.6, color=MUTED, ha="left")
+    os.makedirs(out, exist_ok=True)
+    tab = mean.round(1).add_suffix("_mw"); tab.insert(0, "zone", ZONES)
+    tab.to_csv(os.path.join(out, "reserve_map" + ("_event" if period == "event" else "") + ".csv"), index=False)
+    at = area.round(1).add_suffix("_mw"); at["requirement_mw"] = req.round(1); at["short_mw"] = short.round(2)
+    at.to_csv(os.path.join(out, "reserve_regions" + ("_event" if period == "event" else "") + ".csv"))
+    return _save(fig, out, name or ("reserve_map" + ("_event" if period == "event" else "")))
+
+
 def _save_dpi(fig, out, name, dpi):
     os.makedirs(out, exist_ok=True)
     p = os.path.join(out, name + ".png")
@@ -1169,6 +1249,8 @@ def plot_all(run_dir, out=None, year_scenario=None, winter=None):
         print(f"[congestion_map] skipped: {exc!r}")
     try:                                                   # needs data/variables_<S>.npz and reserve_hourly_<S>.csv.gz (runs with reserves)
         files.append(plot_reserve(R, out, winter=winter))
+        files.append(plot_reserve_map(R, out))
+        files.append(plot_reserve_map(R, out, period="event"))
     except Exception as exc:
         print(f"[reserve_sources] skipped: {exc!r}")
     os.makedirs(out, exist_ok=True)
