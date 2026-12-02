@@ -1,4 +1,7 @@
-# slides: figures for the presentation
+# slides: the presentation and its figures
+
+**[`NYISO_ESS_Planning_Slides.pdf`](NYISO_ESS_Planning_Slides.pdf)**: the final deck (26 slides, December 2026): approach, the 2030 data set,
+formulation, results and insights.
 
 Code and images for the figures in the project slides
 (*2026 Fall CE397 NYISO*, slides "Building the 2030 NYISO Zonal Dataset", steps 01–07).
