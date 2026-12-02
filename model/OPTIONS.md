@@ -64,6 +64,7 @@ A misspelled option stops the run before anything is solved and names the option
 |---|---|---|---|
 | `goal_statewide_mw` | `"data"` | `"data"`, a number, `None` | storage target: `"data"` = 3,000 MW of new storage; `None` = no target |
 | `ess_cost_scale` | `1.0` | > 0 | one ratio on the whole storage cost (power and energy) |
+| `duration_max_h` | `None` | hours, or `None` | longest duration of new storage; `None` = data (10 h) |
 | `x_min_mw` | `50.0` | MW | smallest new installation in a zone |
 | `x_max_by_zone` | `None` | e.g. `{"J": 1000}` | upper limit of new storage in the listed zones |
 | `exclude_zones` | `()` | e.g. `("J", "K")` | zones without new storage |
