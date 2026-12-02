@@ -28,8 +28,8 @@ The University of Texas at Austin · Instructor: Dr. Javad Mohammadi
 
 ## 🎯 Goal
 
-New York has a statewide goal of **3,000 MW of new energy storage by 2030**. This project asks a planning question
-behind that number:
+New York State's energy storage goal is **6 GW by 2030**, of which **3,000 MW is new bulk storage**. This project asks a
+planning question behind that 3 GW:
 
 > **In which NYISO zones, and with how much power and energy, should storage be installed so that the 2030 system
 > gets through an extreme cold event at the lowest cost?**
@@ -41,20 +41,8 @@ full year, under four winter-weather scenarios.
 <img src="docs/figures/siting_by_future.png" width="880" alt="New storage by zone in four futures">
 </div>
 
----
-
-## ❄️ The problem in one picture
-
-| | |
-|---|---|
-| 🏙️ **A load pocket** | New York City (zone J) imports about 45 % of its energy over cables that are often at their limit. |
-| 🔥 **A winter fuel limit** | In a cold snap, gas goes to heating first. Gas and oil generation downstate (zones F to K) is capped, although the plants themselves are available. |
-| 🛟 **Local reserve rules** | NYISO requires operating reserves inside nested regions: NYCA, EAST, SENY, New York City and Long Island. |
-| 🌨️ **Uncertain weather** | Four scenarios, from a typical winter to events shaped like Winter Storm Elliott (2022) and the cold stretch of early 2026, scaled to extreme design temperatures. |
-
-<div align="center">
-<img src="docs/figures/reserve_requirement_map.png" width="780" alt="Reserve regions and their 30-minute requirement">
-</div>
+> 📑 **Results.** The findings, with all figures, are in the slides:
+> [`slides/NYISO_ESS_Planning_Slides.pdf`](slides/NYISO_ESS_Planning_Slides.pdf).
 
 ---
 
@@ -86,98 +74,6 @@ Formulation: [`docs/`](docs) (base model and one document per extension).
 
 ---
 
-## 📊 What we found
-
-### 1. The winter shortage is a fuel shortage, not a capacity shortage
-
-Without new storage the model sheds **3,263 MWh a year in expectation**, all of it in a handful of hours of the two
-coldest scenarios. In those hours about 9 GW of thermal capacity stands idle because the winter fuel limit binds.
-
-### 2. Storage does not build itself at today's cost
-
-| Case | New storage | Expected unserved energy | System cost |
-|---|---:|---:|---:|
-| No target | 0 MW | 3,263 MWh/yr | 1,913 M$/yr |
-| 3 GW target | 3,000 MW / 6,000 MWh | 317 MWh/yr (−90 %) | 2,151 M$/yr |
-
-The target costs 280 M$ a year and returns about 42 M$ in avoided shortage, reserve and fuel cost. Without a target the
-model starts to build only when storage costs a quarter of today's value (286 MW, all in New York City).
-
-### 3. Reserve requirements decide the location
-
-About half of the 3 GW goes to **New York City (1,536 MW)**, which must hold 1,250 MW of reserve inside the city.
-In a typical year the city is the only region short of reserve, and storage removes almost all of it.
-Without reserve requirements the same 3 GW could sit anywhere at the same cost.
-
-<div align="center">
-<img src="docs/figures/reserve_shortage_0_vs_3gw.png" width="900" alt="Reserve shortage by region with and without 3 GW of storage">
-</div>
-
-### 4. A reliability standard sizes storage better than a MW number
-
-A limit on expected unserved energy builds storage step by step, New York City first, then Long Island, and picks
-longer durations (2.7 h) than the MW target (2.0 h). The 3 GW target is about as strict as a limit of 300 MWh a year.
-
-<div align="center">
-<img src="docs/figures/reliability_standard.png" width="720" alt="Storage needed for a limit on expected unserved energy">
-</div>
-
-### 5. The right place depends on the future
-
-| Future | Where the 3 GW goes | Why |
-|---|---|---|
-| Firm renewables | New York City and Long Island | local reserves and the winter fuel limit |
-| CLCPA renewables | Western New York (zone A, 2,265 MW) | absorbs solar and wind that would be curtailed |
-| Large loads, 50 % of the queue | NYC and Long Island, plus about 800 MW upstate at 3 hours | a new summer evening shortage, every year |
-| Large loads, 100 % | storage at the 10-hour limit in every zone | an energy shortage that storage cannot solve |
-
-With large loads and cold-weather outages together, cheaper storage is **built longer, not just larger**:
-at a quarter of the cost, 4,571 MW at 3.9 hours instead of 3,000 MW at 2.6 hours.
-
-### 6. Storage does not relieve congestion here
-
-Links are at their limit as often with 3 GW of storage as without it. Storage shifts energy in time; in this system it
-does not replace transmission.
-
-> **Limits.** Zonal model (no congestion inside a zone, no unit commitment). Where energy is shed, and which unit holds
-> reserve, is not unique when prices are equal across zones, so we report totals. Congestion cost and prices were not
-> computed. Full list in the slides.
-
----
-
-## 🚀 Quick start
-
-```bash
-pip install -r requirements.txt
-```
-
-```bash
-python -m model.final --list
-```
-
-```bash
-python -m model.final final --horizon 2030-01-27 2 --solver highs
-```
-
-The last command solves the eight main cases for two days with the open-source solver HiGHS (`pip install highspy`).
-A full-year run needs Gurobi and takes 10 to 20 minutes per case:
-
-```bash
-python -m model.final
-```
-
-Every run writes a summary, all decision variables (`decision_variables.xlsx`) and the figures. To write your own case,
-see [`model/OPTIONS.md`](model/OPTIONS.md):
-
-```python
-MY_CASES = {
-    "CLCPA, no target": dict(re_sheet="RE_2030_CLCPA", goal_statewide_mw=None),
-    "large load 25% with cold outage": dict(large_load_share=0.25, cold_outage=True),
-}
-```
-
----
-
 ## 📁 Repository
 
 | Path | Content |
@@ -190,7 +86,7 @@ MY_CASES = {
 | 🗃️ [`data_v4/`](data_v4) | **the model inputs** (generators, demand, renewables, network, storage, reserves, large loads, outages) |
 | 🗂️ [`data_raw/`](data_raw) | original sources and intermediate data ([source register](data_raw/SOURCES.md)) |
 | 🛠️ [`scripts/`](scripts) | builds the data set from the sources |
-| 📐 [`docs/`](docs) | mathematical formulation (PDF and LaTeX) and the figures of this page |
+| 📐 [`docs/`](docs) | mathematical formulation (PDF and LaTeX) and the figure of this page |
 | 📑 [`slides/`](slides) | presentation and its figures |
 
 <details>
@@ -240,7 +136,10 @@ Copyrighted source documents are linked, not stored. Every column of every input
 
 ## 👥 Authors
 
-**Sojin Park** and **Cihang Huang**
+| | |
+|---|---|
+| **Sojin Park** | PhD student, Electrical and Computer Engineering |
+| **Cihang Huang** | PhD student, Civil Engineering |
 
 CE 397 (18095): Energy System Operation and Optimization, Fall 2026, The University of Texas at Austin<br>
 Instructor: **Dr. Javad Mohammadi**
