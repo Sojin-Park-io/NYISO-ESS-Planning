@@ -14,7 +14,7 @@
 
 **Sojin Park · Cihang Huang**
 
-Course project, *Energy System Optimization and Operation*, Fall 2026<br>
+Course project, **CE 397 (18095): Energy System Operation and Optimization**, Fall 2026<br>
 The University of Texas at Austin · Instructor: Dr. Javad Mohammadi
 
 [📑 Slides](slides/NYISO_ESS_Planning_Slides.pdf) ·
@@ -196,6 +196,11 @@ MY_CASES = {
 <details>
 <summary><b>Rebuilding the data set from the sources</b></summary>
 
+The NYISO documents are not redistributed here. Download the 2026 Gold Book from
+[nyiso.com](https://www.nyiso.com/load-capacity-data-report-gold-book-) and save it as
+`data_raw/nyiso/2026-Gold-Book-Public.pdf` first (other sources: [`data_raw/SOURCES.md`](data_raw/SOURCES.md)).
+The model itself runs from `data_v4/` without this step.
+
 ```bash
 pdftotext -layout data_raw/nyiso/2026-Gold-Book-Public.pdf data_raw/local/gb26.txt
 python scripts/parse_gb26.py      data_raw/local/gb26.txt data_raw/data_gb26_parsed/gb26_units.csv
@@ -228,19 +233,16 @@ The 2030 data set is built from public sources. The main ones:
 | Ahmadi et al. (2025), *Applied Energy* 401:126706 | renewable capacities for the CLCPA case |
 | NYgrid-python (Cornell, MIT licence) | heat rates, network parameters, hourly shapes |
 
-Every column of every input file is traced in [`data_v4/DataSources_v4.xlsx`](data_v4/DataSources_v4.xlsx) and
+Copyrighted source documents are linked, not stored. Every column of every input file is traced in [`data_v4/DataSources_v4.xlsx`](data_v4/DataSources_v4.xlsx) and
 [`data_raw/SOURCES.md`](data_raw/SOURCES.md).
 
 ---
 
-## 👥 Team
+## 👥 Authors
 
-| | |
-|---|---|
-| **Sojin Park** | simulations, result analysis, result slides |
-| **Cihang Huang** | formulation, code review, presentation |
+**Sojin Park** and **Cihang Huang**
 
-Course: *Energy System Optimization and Operation*, Fall 2026, The University of Texas at Austin<br>
+CE 397 (18095): Energy System Operation and Optimization, Fall 2026, The University of Texas at Austin<br>
 Instructor: **Dr. Javad Mohammadi**
 
 This is a course project. The results depend on the assumptions listed in the slides and the formulation and are not
