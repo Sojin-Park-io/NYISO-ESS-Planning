@@ -78,6 +78,12 @@ def load_data(data_dir):
     return {b: pd.read_excel(os.path.join(data_dir, f"{b}_v4.xlsx"), sheet_name=None) for b in BOOKS}
 
 
+def _cfg_or(cfg, key, data_value):
+    """The cfg value if one is given, else the value from the data set [A]."""
+    v = cfg.get(key)
+    return float(data_value if v is None else v)
+
+
 def _par(df):
     return df.set_index("item")["value"]
 
@@ -138,9 +144,11 @@ def build_inputs(cfg):
     bat_p0 = bat.power_mw.reindex(Z).fillna(0).values.astype(float); bat_e0 = bat.energy_mwh.reindex(Z).fillna(0).values.astype(float)
     ps_p = ps.power_mw.reindex(Z).fillna(0).values.astype(float); ps_e = ps.energy_mwh.reindex(Z).fillna(0).values.astype(float)
     ep = _par(D["ESSData"]["Parameters"])
-    c_p = float(ep["c_power_usd_per_mw_yr"]); c_e = float(ep["c_energy_usd_per_mwh_yr"])
+    c_p = _cfg_or(cfg, "ess_c_power_usd_per_mw_yr", ep["c_power_usd_per_mw_yr"])
+    c_e = _cfg_or(cfg, "ess_c_energy_usd_per_mwh_yr", ep["c_energy_usd_per_mwh_yr"])
     eta_bat = float(np.sqrt(ep["battery_round_trip_eff"])); eta_ps = float(np.sqrt(ep["pumped_storage_round_trip_eff"]))
-    tau_min = float(ep["duration_min_h"]); tau_max = float(ep["duration_max_h"])
+    tau_min = _cfg_or(cfg, "duration_min_h", ep["duration_min_h"])
+    tau_max = _cfg_or(cfg, "duration_max_h", ep["duration_max_h"])
     # no siting limit by default: X_BIG only links x^P to the siting binary and never binds
     x_max = np.full(len(Z), X_BIG)
     if cfg["x_max_by_zone"]:

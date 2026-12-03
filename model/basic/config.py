@@ -33,6 +33,12 @@ DEFAULTS = dict(
     exclude_zones=(),                  # zones where new storage is not allowed (counterfactual runs)
     no_new_storage=False,              # True = baseline without new storage (goals switched off)
 
+    # ESS cost and duration: None = ESSData Parameters; a number overrides it (sensitivity runs) [A]
+    ess_c_power_usd_per_mw_yr=None,    # c^P, $/MW-yr
+    ess_c_energy_usd_per_mwh_yr=None,  # c^E, $/MWh-yr
+    duration_min_h=None,               # tau_min, h (data: 2 h). Lower it to let the model choose the duration
+    duration_max_h=None,               # tau_max, h (data: 10 h)
+
     # ---- storage operation ----------------------------------------------------------------------------------
     soc_init_frac=0.5,                 # SOC at the start (and, cyclic, at the end) of the horizon
 
