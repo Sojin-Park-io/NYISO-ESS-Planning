@@ -77,11 +77,14 @@ def plot(folder):
             for r in d.itertuples():
                 a.plot([r.lo, r.hi], [r.value_usd_per_unit_yr] * 2, color=COLORS[k % 6], lw=3, solid_capstyle="butt", zorder=3,
                        label=f"{f:,.0f} {unit_f}" if r.Index == d.index[0] else None)
-                a.text((r.lo + r.hi) / 2, r.value_usd_per_unit_yr, f"{r.value_usd_per_unit_yr:,.0f}", fontsize=7.8, color=COLORS[k % 6], ha="center", va="bottom")
+                a.text(r.lo + (r.hi - r.lo) * (0.2 + 0.3 * (k % 3)), r.value_usd_per_unit_yr * 1.04, f"{r.value_usd_per_unit_yr:,.0f}", fontsize=8, color=COLORS[k % 6],
+                       ha="center", va="bottom", fontweight="bold")
                 top = max(top, r.value_usd_per_unit_yr)
         a.axhline(cost, color=pr.INK, lw=1.4, zorder=2)
         a.text(0.995, cost, f"cost of storage {what}: {cost:,.0f} ", transform=a.get_yaxis_transform(), fontsize=8.5, color=pr.INK, ha="right", va="bottom", fontweight="bold")
-        pr._axes_style(a, f"$ per {unit_m} and year"); a.set_ylim(min(0, v.value_usd_per_unit_yr.min() if len(v) else 0), top * 1.18)
+        pr._axes_style(a, f"$ per {unit_m} and year (log scale)")
+        pos = v.value_usd_per_unit_yr[v.value_usd_per_unit_yr > 0] if len(v) else pd.Series([cost])
+        a.set_yscale("log"); a.set_ylim(max(pos.min() * 0.5, 1.0), top * 2.2)          # values are far below the cost: a linear axis hides them
         a.set_xlabel(f"New storage {what}, {unit_m} (each bar: the step between two cases)", fontsize=9, color=pr.INK2)
         a.legend(frameon=False, fontsize=8.5, title=f"{'Power' if fixed == 'P' else 'Energy'} fixed at", title_fontsize=8.5)
         a.set_title(f"Value of one more {unit_m} of {what}", loc="left", fontsize=10.5, color=pr.INK, fontweight="bold", pad=8)
