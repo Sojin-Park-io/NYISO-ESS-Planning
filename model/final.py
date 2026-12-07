@@ -59,6 +59,7 @@ OPTIONS = dict(
     goal_statewide_mw="data",           # storage target: "data" = 3,000 MW of new storage; a number; None = no target
     ess_cost_scale=1.0,                 # ratio on the whole storage cost (power and energy): 1.0, 0.75, 0.5, ...
     duration_max_h=None,                # longest duration of new storage in hours; None = data (ESSData_v4: 10 h)
+    duration_min_h=None,                # shortest duration of new storage in hours; None = data (ESSData_v4: 2 h)
     x_min_mw=50.0,                      # smallest new installation in a zone
     x_max_by_zone=None,                 # {"J": 1000} limits new storage in the listed zones
     exclude_zones=(),                   # zones without new storage, e.g. ("J", "K")
@@ -137,6 +138,7 @@ def run(changes=None):
     keep = base.build_inputs
 
     dmax = cfg.get("duration_max_h")
+    dmin = cfg.get("duration_min_h")
 
     def build_inputs(c):                          # every model builds its inputs through stochastic.build_inputs
         X = keep(c)
@@ -144,6 +146,8 @@ def run(changes=None):
             X = dataclasses.replace(X, c_p=X.c_p * k, c_e=X.c_e * k)
         if dmax is not None:
             X = dataclasses.replace(X, tau_max=float(dmax))
+        if dmin is not None:
+            X = dataclasses.replace(X, tau_min=float(dmin))
         return X
 
     base.build_inputs = build_inputs
